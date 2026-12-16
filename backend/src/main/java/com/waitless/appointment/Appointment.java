@@ -1,6 +1,7 @@
 package com.waitless.appointment;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.waitless.user.DoctorProfile;
@@ -45,6 +46,15 @@ public class Appointment {
     @Column(name = "scheduled_at", nullable = false)
     private Instant scheduledAt;
 
+    @Column(name = "appointment_date", nullable = false)
+    private LocalDate appointmentDate;
+
+    @Column(name = "slot_time", length = 16)
+    private String slotTime;
+
+    @Column(length = 255)
+    private String notes;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
     private AppointmentStatus status;
@@ -56,6 +66,9 @@ public class Appointment {
     void prePersist() {
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (appointmentDate == null) {
+            appointmentDate = LocalDate.now();
         }
         if (createdAt == null) {
             createdAt = Instant.now();

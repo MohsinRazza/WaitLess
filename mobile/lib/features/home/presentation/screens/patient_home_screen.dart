@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/widgets/soft_card.dart';
+import '../../../booking/data/models/appointment_models.dart';
+import '../../../booking/presentation/screens/book_appointment_screen.dart';
 import '../../../queue/data/models/queue_models.dart';
 import '../../data/models/directory_models.dart';
 
@@ -11,10 +13,12 @@ class PatientHomeScreen extends StatefulWidget {
     super.key,
     required this.state,
     this.onTicketIssued,
+    this.onAppointmentBooked,
   });
 
   final WaitLessState state;
   final VoidCallback? onTicketIssued;
+  final ValueChanged<AppointmentItem>? onAppointmentBooked;
 
   @override
   State<PatientHomeScreen> createState() => _PatientHomeScreenState();
@@ -114,6 +118,31 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
       if (dep.id == _selectedDepartmentId) return dep;
     }
     return null;
+  }
+
+  Future<void> _openBookAppointment(DirectoryDoctor doctor) async {
+    final booked = await Navigator.of(context).push<AppointmentItem>(
+      MaterialPageRoute(
+        builder: (_) => BookAppointmentScreen(
+          state: widget.state,
+          doctorId: doctor.id,
+          doctorName: doctor.name,
+          specialization: doctor.specialization,
+          departmentName: doctor.departmentLabel,
+        ),
+      ),
+    );
+    if (booked != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Booked with ${booked.doctorName} on ${booked.appointmentDate} (${booked.slotLabel})',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      widget.onAppointmentBooked?.call(booked);
+    }
   }
 
   void _openGetTicket(DirectoryDoctor doctor) {
@@ -234,6 +263,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                     child: _DoctorCard(
                       doctor: doc,
                       onGetTicket: () => _openGetTicket(doc),
+                      onBookAppointment: () => _openBookAppointment(doc),
                     ),
                   ),
                 ),
@@ -505,10 +535,12 @@ class _DoctorCard extends StatelessWidget {
   const _DoctorCard({
     required this.doctor,
     required this.onGetTicket,
+    required this.onBookAppointment,
   });
 
   final DirectoryDoctor doctor;
   final VoidCallback onGetTicket;
+  final VoidCallback onBookAppointment;
 
   @override
   Widget build(BuildContext context) {
@@ -623,13 +655,45 @@ class _DoctorCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: doctor.available ? onGetTicket : null,
-            icon: const Icon(Icons.confirmation_number_outlined, size: 18),
-            label: Text(
-              doctor.available ? 'Get Queue Ticket' : 'Currently Unavailable',
+          if (!doctor.available)
+            FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.block_rounded, size: 18),
+              label: const Text('Currently Unavailable'),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: onGetTicket,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(
+                      Icons.confirmation_number_outlined,
+                      size: 17,
+                    ),
+                    label: const Text('Get Ticket'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onBookAppointment,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.primarySurface,
+                      foregroundColor: AppColors.primary,
+                      minimumSize: const Size.fromHeight(46),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 17),
+                    label: const Text('Book Slot'),
+                  ),
+                ),
+              ],
             ),
-          ),
         ],
       ),
     );

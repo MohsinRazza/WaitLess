@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../core/storage/session_storage.dart';
 import '../../features/auth/data/models/patient_user.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
+import '../../features/booking/data/repositories/appointment_repository.dart';
 import '../../features/home/data/models/directory_models.dart';
 import '../../features/home/data/repositories/directory_repository.dart';
 import '../../features/queue/data/repositories/queue_repository.dart';
@@ -16,12 +17,15 @@ class WaitLessState extends ChangeNotifier {
     AuthRepository? authRepository,
     DirectoryRepository? directoryRepository,
     QueueRepository? queueRepository,
+    AppointmentRepository? appointmentRepository,
   }) : _storage = storage ?? SessionStorage(),
        _apiClient = apiClient ?? ApiClient() {
     _authRepository = authRepository ?? AuthRepository(_apiClient);
     _directoryRepository =
         directoryRepository ?? DirectoryRepository(_apiClient);
     _queueRepository = queueRepository ?? QueueRepository(_apiClient);
+    _appointmentRepository =
+        appointmentRepository ?? AppointmentRepository(_apiClient);
   }
 
   final SessionStorage _storage;
@@ -29,8 +33,10 @@ class WaitLessState extends ChangeNotifier {
   late final AuthRepository _authRepository;
   late final DirectoryRepository _directoryRepository;
   late final QueueRepository _queueRepository;
+  late final AppointmentRepository _appointmentRepository;
 
   QueueRepository get queueRepository => _queueRepository;
+  AppointmentRepository get appointmentRepository => _appointmentRepository;
 
   PatientUser? _user;
   bool _initialized = false;

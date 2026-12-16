@@ -57,6 +57,20 @@ public interface QueueTokenRepository extends JpaRepository<QueueToken, UUID> {
     Optional<QueueToken> findByIdWithDetails(@Param("tokenId") UUID tokenId);
 
     @Query("""
+            SELECT t FROM QueueToken t
+            JOIN FETCH t.queue q
+            JOIN FETCH t.appointment a
+            JOIN FETCH a.patient p
+            JOIN FETCH p.user pu
+            JOIN FETCH a.doctor d
+            JOIN FETCH d.user du
+            LEFT JOIN FETCH d.department dep
+            LEFT JOIN FETCH d.hospital h
+            WHERE a.id = :appointmentId
+            """)
+    Optional<QueueToken> findByAppointmentIdWithDetails(@Param("appointmentId") UUID appointmentId);
+
+    @Query("""
             SELECT COUNT(t) > 0 FROM QueueToken t
             JOIN t.queue q
             JOIN t.appointment a

@@ -122,6 +122,8 @@ public class QueueService {
                 .patient(patient)
                 .doctor(doctor)
                 .scheduledAt(now)
+                .appointmentDate(today)
+                .slotTime("WALK_IN")
                 .status(AppointmentStatus.WAITING)
                 .build());
 

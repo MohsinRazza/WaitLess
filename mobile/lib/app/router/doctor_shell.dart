@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/soft_card.dart';
 import '../../core/widgets/under_development_screen.dart';
+import '../../features/booking/presentation/screens/doctor_appointments_screen.dart';
 import '../../features/queue/presentation/screens/doctor_queue_screen.dart';
 import '../state/waitless_state.dart';
 import '../theme/app_colors.dart';
@@ -17,11 +18,22 @@ class DoctorShell extends StatefulWidget {
 
 class _DoctorShellState extends State<DoctorShell> {
   int _index = 0;
+  final _appointmentsRefreshSignal = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _appointmentsRefreshSignal.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       DoctorQueueScreen(state: widget.state),
+      DoctorAppointmentsScreen(
+        state: widget.state,
+        refreshSignal: _appointmentsRefreshSignal,
+      ),
       const UnderDevelopmentScreen(
         title: 'Prescriptions',
         badgeLabel: 'UNDER DEVELOPMENT',
@@ -37,7 +49,10 @@ class _DoctorShellState extends State<DoctorShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          setState(() => _index = i);
+          if (i == 1) _appointmentsRefreshSignal.value++;
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.queue_outlined),
@@ -45,9 +60,14 @@ class _DoctorShellState extends State<DoctorShell> {
             label: 'Queue',
           ),
           NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
+            label: 'Bookings',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.medication_outlined),
             selectedIcon: Icon(Icons.medication_rounded),
-            label: 'Prescriptions',
+            label: 'Rx',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
