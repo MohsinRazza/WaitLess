@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/prescription_model.dart';
 
 class PrescriptionsScreen extends StatelessWidget {
@@ -15,15 +16,16 @@ class PrescriptionsScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           20,
           20,
-          MediaQuery.of(ctx).viewInsets.bottom + 20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -31,22 +33,23 @@ class PrescriptionsScreen extends StatelessWidget {
           children: [
             Text(
               'Follow-up to ${rx.doctorName}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             const Text(
               'Report side effects or request a medicine refill.',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             TextField(
               controller: msgCtrl,
               maxLines: 3,
               decoration: const InputDecoration(
+                fillColor: AppColors.background,
                 hintText: 'Describe symptoms or refill request...',
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             FilledButton(
               onPressed: () {
                 if (msgCtrl.text.trim().isEmpty) return;
@@ -75,7 +78,22 @@ class PrescriptionsScreen extends StatelessWidget {
         final list = state.prescriptions;
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Prescriptions')),
+          appBar: AppBar(
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Prescriptions'),
+                Text(
+                  'Versioned digital prescriptions & follow-up requests',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
           body: list.isEmpty
               ? const Center(
                   child: Text(
@@ -84,133 +102,181 @@ class PrescriptionsScreen extends StatelessWidget {
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                   itemCount: list.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 14),
                   itemBuilder: (context, i) {
                     final rx = list[i];
                     final isCurrent = rx.status == 'CURRENT';
 
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                    return SoftCard(
+                      borderRadius: 20,
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      rx.doctorName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${rx.departmentName} • ${DateFormat('MMM d, yyyy').format(rx.createdAt)}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isCurrent
+                                      ? AppColors.successSurface
+                                      : AppColors.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'v${rx.version} • ${rx.status}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isCurrent
+                                        ? AppColors.success
+                                        : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Divider(height: 24, color: AppColors.border),
+                          ...rx.items.map(
+                            (item) => Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
-                                        rx.doctorName,
+                                        '${item.medicine} ${item.dosage}',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 15.5,
+                                          fontSize: 14.5,
                                         ),
                                       ),
                                       Text(
-                                        '${rx.departmentName} • ${DateFormat('MMM d, yyyy').format(rx.createdAt)}',
+                                        item.duration,
                                         style: const TextStyle(
                                           fontSize: 12,
-                                          color: AppColors.textSecondary,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
                                         ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isCurrent
-                                        ? AppColors.successSurface
-                                        : AppColors.surfaceVariant,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    'v${rx.version} • ${rx.status}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: isCurrent
-                                          ? AppColors.success
-                                          : AppColors.textSecondary,
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.frequency,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textSecondary,
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                            const Divider(height: 22),
-                            ...rx.items.map(
-                              (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
+                          ),
+                          if (rx.notes != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Note: ${rx.notes}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                          if (rx.followUps.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            ...rx.followUps.map(
+                              (fu) => Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySurface,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                                 child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Icon(
-                                      Icons.circle,
-                                      size: 7,
-                                      color: AppColors.primary,
-                                    ),
-                                    const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        '${item.medicine} (${item.dosage}) — ${item.frequency}, ${item.duration}',
-                                        style: const TextStyle(fontSize: 13.5),
+                                        'Follow-up: ${fu.message}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.warningSurface,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        fu.status,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.warning,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            if (rx.notes != null) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                'Note: ${rx.notes}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontStyle: FontStyle.italic,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                            if (rx.followUps.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              ...rx.followUps.map(
-                                (fu) => Container(
-                                  margin: const EdgeInsets.only(top: 6),
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primarySurface,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    'Follow-up (${fu.status}): ${fu.message}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: AppColors.primaryDark,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (isCurrent) ...[
-                              const SizedBox(height: 12),
-                              OutlinedButton.icon(
-                                onPressed: () =>
-                                    _openFollowUpSheet(context, rx),
-                                icon: const Icon(Icons.reply_rounded, size: 18),
-                                label: const Text('Send Follow-up Request'),
-                              ),
-                            ],
                           ],
-                        ),
+                          if (isCurrent) ...[
+                            const SizedBox(height: 14),
+                            FilledButton.icon(
+                              onPressed: () => _openFollowUpSheet(context, rx),
+                              icon: const Icon(Icons.reply_rounded, size: 18),
+                              label: const Text('Request Follow-Up'),
+                            ),
+                          ],
+                        ],
                       ),
                     );
                   },

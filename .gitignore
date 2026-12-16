@@ -34,3 +34,4 @@ frontend/out/
 **/.venv/
 **/venv/
 .pytest_cache/
+exclude

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/hospital_models.dart';
 
 class BookAppointmentScreen extends StatefulWidget {
@@ -23,7 +24,7 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
   Hospital? _selectedHospital;
   Department? _selectedDepartment;
   Doctor? _selectedDoctor;
-  int _slotIndex = 0; // 0 = Today (Walk-in / Same-day), 1 = Today + 2h, 2 = Tomorrow
+  int _slotIndex = 0;
 
   @override
   void initState() {
@@ -91,41 +92,48 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
         : null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Book Appointment')),
+      appBar: AppBar(title: const Text('Book & Get Token')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: [
           const _SectionLabel('1. Select Hospital'),
           const SizedBox(height: 8),
-          DropdownButtonFormField<Hospital>(
-            initialValue: _selectedHospital,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.local_hospital_outlined),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: AppColors.cardShadow,
             ),
-            items: hospitals
-                .map(
-                  (h) => DropdownMenuItem(
-                    value: h,
-                    child: Text(h.name, overflow: TextOverflow.ellipsis),
-                  ),
-                )
-                .toList(),
-            onChanged: (h) {
-              if (h == null) return;
-              final nextDepts = widget.state.departmentsForHospital(h.id);
-              final nextDept = nextDepts.isNotEmpty ? nextDepts.first : null;
-              final nextDocs = nextDept != null
-                  ? widget.state.doctorsForDepartment(nextDept.id)
-                  : <Doctor>[];
-              setState(() {
-                _selectedHospital = h;
-                _selectedDepartment = nextDept;
-                _selectedDoctor = nextDocs.isNotEmpty ? nextDocs.first : null;
-              });
-            },
+            child: DropdownButtonFormField<Hospital>(
+              initialValue: _selectedHospital,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.local_hospital_outlined),
+              ),
+              items: hospitals
+                  .map(
+                    (h) => DropdownMenuItem(
+                      value: h,
+                      child: Text(h.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (h) {
+                if (h == null) return;
+                final nextDepts = widget.state.departmentsForHospital(h.id);
+                final nextDept = nextDepts.isNotEmpty ? nextDepts.first : null;
+                final nextDocs = nextDept != null
+                    ? widget.state.doctorsForDepartment(nextDept.id)
+                    : <Doctor>[];
+                setState(() {
+                  _selectedHospital = h;
+                  _selectedDepartment = nextDept;
+                  _selectedDoctor = nextDocs.isNotEmpty ? nextDocs.first : null;
+                });
+              },
+            ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           const _SectionLabel('2. Select Department'),
           const SizedBox(height: 8),
           Wrap(
@@ -133,111 +141,124 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
             runSpacing: 8,
             children: departments.map((dept) {
               final selected = dept.id == _selectedDepartment?.id;
-              return ChoiceChip(
-                label: Text(dept.name),
-                selected: selected,
-                selectedColor: AppColors.primarySurface,
-                labelStyle: TextStyle(
-                  color: selected ? AppColors.primary : AppColors.textPrimary,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              return Container(
+                decoration: BoxDecoration(
+                  color: selected ? AppColors.primarySurface : AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: AppColors.cardShadow,
                 ),
-                onSelected: (_) {
-                  final nextDocs = widget.state.doctorsForDepartment(dept.id);
-                  setState(() {
-                    _selectedDepartment = dept;
-                    _selectedDoctor =
-                        nextDocs.isNotEmpty ? nextDocs.first : null;
-                  });
-                },
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      final nextDocs =
+                          widget.state.doctorsForDepartment(dept.id);
+                      setState(() {
+                        _selectedDepartment = dept;
+                        _selectedDoctor =
+                            nextDocs.isNotEmpty ? nextDocs.first : null;
+                      });
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        dept.name,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: selected
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               );
             }).toList(),
           ),
-          const SizedBox(height: 18),
-          const _SectionLabel('3. Select Doctor'),
+          const SizedBox(height: 20),
+          const _SectionLabel('3. Select Available Doctor'),
           const SizedBox(height: 8),
           if (doctors.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No doctors available in this department.'),
-              ),
+            const SoftCard(
+              child: Text('No doctors available in this department.'),
             )
           else
             ...doctors.map((doc) {
               final selected = doc.id == _selectedDoctor?.id;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: selected ? AppColors.primary : AppColors.border,
-                      width: selected ? 1.8 : 1,
-                    ),
-                  ),
-                  child: InkWell(
-                    onTap: () => setState(() => _selectedDoctor = doc),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            backgroundColor: selected
-                                ? AppColors.primary
-                                : AppColors.primarySurface,
-                            foregroundColor:
-                                selected ? Colors.white : AppColors.primary,
-                            child: const Icon(Icons.person_outline),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  doc.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                Text(
-                                  '${doc.specialization} • ~${doc.avgConsultMinutes.round()} min/patient',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceVariant,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${doc.currentQueueLength} waiting',
+                child: SoftCard(
+                  isSelected: selected,
+                  borderRadius: 16,
+                  padding: const EdgeInsets.all(14),
+                  onTap: () => setState(() => _selectedDoctor = doc),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: selected
+                            ? AppColors.primary
+                            : AppColors.primarySurface,
+                        foregroundColor:
+                            selected ? Colors.white : AppColors.primary,
+                        child: const Icon(Icons.person_outline),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              doc.name,
                               style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
                               ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              '${doc.specialization} • ~${doc.avgConsultMinutes.round()} min/patient',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? AppColors.primarySurface
+                              : AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${doc.currentQueueLength} waiting',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               );
             }),
           const SizedBox(height: 12),
-          const _SectionLabel('4. Choose Slot'),
+          const _SectionLabel('4. Select Date / Slot'),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -261,15 +282,13 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
             ],
           ),
           if (estimate != null) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: AppColors.primarySurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                ),
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: AppColors.heroShadow,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,19 +298,19 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                       Icon(
                         Icons.auto_awesome_rounded,
                         size: 18,
-                        color: AppColors.primary,
+                        color: AppColors.accentLight,
                       ),
                       SizedBox(width: 6),
                       Text(
                         'AI Wait Time Estimate',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: AppColors.primaryDark,
+                          color: Colors.white,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -345,7 +364,7 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       text,
       style: const TextStyle(
-        fontSize: 14,
+        fontSize: 15,
         fontWeight: FontWeight.w700,
         color: AppColors.textPrimary,
       ),
@@ -367,26 +386,29 @@ class _SlotOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : AppColors.surface,
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: AppColors.cardShadow,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: onTap,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.border,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : AppColors.textPrimary,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : AppColors.textPrimary,
+                ),
+              ),
             ),
           ),
         ),
@@ -407,15 +429,15 @@ class _PreviewMetric extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+          style: const TextStyle(fontSize: 11.5, color: Colors.white70),
         ),
         const SizedBox(height: 2),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 17,
             fontWeight: FontWeight.w800,
-            color: AppColors.primaryDark,
+            color: Colors.white,
           ),
         ),
       ],
