@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.waitless.common.exception.ApiException;
+import com.waitless.directory.DirectoryDtos.DepartmentDto;
 import com.waitless.directory.DirectoryDtos.DoctorDto;
 import com.waitless.directory.DirectoryDtos.HospitalDto;
 import com.waitless.user.DoctorProfile;
@@ -21,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class DirectoryService {
 
     private final HospitalRepository hospitalRepository;
+    private final DepartmentRepository departmentRepository;
     private final DoctorProfileRepository doctorProfileRepository;
 
     @Transactional(readOnly = true)
@@ -35,9 +37,31 @@ public class DirectoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<DoctorDto> listDoctors(UUID hospitalId, Boolean solo, String query, boolean availableOnly) {
+    public List<DepartmentDto> listDepartments(String query) {
+        List<Department> departments = (query == null || query.isBlank())
+                ? departmentRepository.findAllByOrderByNameAsc()
+                : departmentRepository.findByNameContainingIgnoreCaseOrderByNameAsc(query.trim());
+
+        return departments.stream()
+                .map(dep -> DepartmentDto.from(dep, doctorProfileRepository.countByDepartmentId(dep.getId())))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorDto> listDoctors(
+            UUID departmentId,
+            UUID hospitalId,
+            Boolean solo,
+            String query,
+            boolean availableOnly
+    ) {
         List<DoctorProfile> doctors;
-        if (hospitalId != null) {
+        if (departmentId != null) {
+            if (!departmentRepository.existsById(departmentId)) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "Department not found");
+            }
+            doctors = doctorProfileRepository.findByDepartmentIdWithDetails(departmentId);
+        } else if (hospitalId != null) {
             if (!hospitalRepository.existsById(hospitalId)) {
                 throw new ApiException(HttpStatus.NOT_FOUND, "Hospital not found");
             }
@@ -70,9 +94,12 @@ public class DirectoryService {
         }
         String name = doctor.getUser().getName().toLowerCase(Locale.ROOT);
         String spec = doctor.getSpecialization().toLowerCase(Locale.ROOT);
+        String deptName = doctor.getDepartment() != null
+                ? doctor.getDepartment().getName().toLowerCase(Locale.ROOT)
+                : "";
         String hospitalName = doctor.getHospital() != null
                 ? doctor.getHospital().getName().toLowerCase(Locale.ROOT)
-                : "private clinic solo";
-        return name.contains(q) || spec.contains(q) || hospitalName.contains(q);
+                : "";
+        return name.contains(q) || spec.contains(q) || deptName.contains(q) || hospitalName.contains(q);
     }
 }

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +28,8 @@ import com.waitless.auth.AuthDtos.PatientRegisterRequest;
 import com.waitless.auth.AuthDtos.UpdateProfileRequest;
 import com.waitless.auth.AuthDtos.UserSummary;
 import com.waitless.common.exception.ApiException;
+import com.waitless.directory.Department;
+import com.waitless.directory.DepartmentRepository;
 import com.waitless.directory.Hospital;
 import com.waitless.directory.HospitalRepository;
 import com.waitless.security.JwtService;
@@ -53,6 +56,8 @@ class AuthenticationServiceTest {
     private AdminProfileRepository adminProfileRepository;
     @Mock
     private HospitalRepository hospitalRepository;
+    @Mock
+    private DepartmentRepository departmentRepository;
 
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
@@ -68,6 +73,7 @@ class AuthenticationServiceTest {
                 doctorProfileRepository,
                 adminProfileRepository,
                 hospitalRepository,
+                departmentRepository,
                 passwordEncoder,
                 jwtService
         );
@@ -113,25 +119,18 @@ class AuthenticationServiceTest {
     }
 
     @Test
-    void registerDoctorRequiresHospitalWhenNotSolo() {
+    void registerDoctorAttachesDepartmentAndHospital() {
+        UUID hospitalId = UUID.randomUUID();
+        UUID deptId = UUID.randomUUID();
+        Hospital hospital = Hospital.builder().id(hospitalId).name("Aziz Bhatti Hospital").address("Gujrat").build();
+        Department dept = Department.builder().id(deptId).hospital(hospital).name("Cardiology").build();
+
         DoctorRegisterRequest req = new DoctorRegisterRequest(
-                "Dr. Usman", "usman@example.com", "+923001112233", "secret123", "Cardiology", false, null
+                "Dr. Usman", "usman@example.com", "+923001112233", "secret123", "Heart Specialist", false, null, deptId
         );
         when(userRepository.existsByEmailIgnoreCase("usman@example.com")).thenReturn(false);
         when(userRepository.existsByPhone("+923001112233")).thenReturn(false);
-
-        assertThatThrownBy(() -> authenticationService.registerDoctor(req))
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
-    }
-
-    @Test
-    void registerDoctorSucceedsForSoloPractice() {
-        DoctorRegisterRequest req = new DoctorRegisterRequest(
-                "Dr. Sana", "sana@example.com", "+923004445566", "secret123", "Dermatology", true, null
-        );
-        when(userRepository.existsByEmailIgnoreCase("sana@example.com")).thenReturn(false);
-        when(userRepository.existsByPhone("+923004445566")).thenReturn(false);
+        when(departmentRepository.findById(deptId)).thenReturn(Optional.of(dept));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(UUID.randomUUID());
@@ -142,9 +141,32 @@ class AuthenticationServiceTest {
         AuthResponse response = authenticationService.registerDoctor(req);
 
         assertThat(response.user().role()).isEqualTo(Role.DOCTOR);
-        assertThat(response.user().solo()).isTrue();
-        assertThat(response.user().specialization()).isEqualTo("Dermatology");
-        assertThat(response.user().hospitalId()).isNull();
+        assertThat(response.user().departmentId()).isEqualTo(deptId);
+        assertThat(response.user().departmentName()).isEqualTo("Cardiology");
+        assertThat(response.user().hospitalId()).isEqualTo(hospitalId);
+    }
+
+    @Test
+    void registerDoctorFallsBackToPrimaryHospitalWhenNoDepartmentSelected() {
+        UUID hospitalId = UUID.randomUUID();
+        Hospital hospital = Hospital.builder().id(hospitalId).name("Aziz Bhatti Hospital").address("Gujrat").build();
+        DoctorRegisterRequest req = new DoctorRegisterRequest(
+                "Dr. Sana", "sana@example.com", "+923004445566", "secret123", "Dermatology", false, null, null
+        );
+        when(userRepository.existsByEmailIgnoreCase("sana@example.com")).thenReturn(false);
+        when(userRepository.existsByPhone("+923004445566")).thenReturn(false);
+        when(hospitalRepository.findAllByOrderByNameAsc()).thenReturn(List.of(hospital));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+        when(doctorProfileRepository.save(any(DoctorProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthResponse response = authenticationService.registerDoctor(req);
+
+        assertThat(response.user().role()).isEqualTo(Role.DOCTOR);
+        assertThat(response.user().hospitalId()).isEqualTo(hospitalId);
     }
 
     @Test

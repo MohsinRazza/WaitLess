@@ -17,34 +17,6 @@ enum UserRole {
   }
 }
 
-class HospitalOption {
-  const HospitalOption({
-    required this.id,
-    required this.name,
-    required this.address,
-  });
-
-  final String id;
-  final String name;
-  final String address;
-
-  factory HospitalOption.fromJson(Map<String, dynamic> json) => HospitalOption(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        address: (json['address'] as String?) ?? '',
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is HospitalOption &&
-          runtimeType == other.runtimeType &&
-          id == other.id;
-
-  @override
-  int get hashCode => id.hashCode;
-}
-
 class PatientUser {
   const PatientUser({
     required this.id,
@@ -57,6 +29,8 @@ class PatientUser {
     this.solo,
     this.hospitalId,
     this.hospitalName,
+    this.departmentId,
+    this.departmentName,
   });
 
   final String id;
@@ -69,6 +43,8 @@ class PatientUser {
   final bool? solo;
   final String? hospitalId;
   final String? hospitalName;
+  final String? departmentId;
+  final String? departmentName;
 
   PatientUser copyWith({
     String? name,
@@ -80,6 +56,8 @@ class PatientUser {
     bool? solo,
     String? hospitalId,
     String? hospitalName,
+    String? departmentId,
+    String? departmentName,
   }) {
     return PatientUser(
       id: id,
@@ -92,6 +70,8 @@ class PatientUser {
       solo: solo ?? this.solo,
       hospitalId: hospitalId ?? this.hospitalId,
       hospitalName: hospitalName ?? this.hospitalName,
+      departmentId: departmentId ?? this.departmentId,
+      departmentName: departmentName ?? this.departmentName,
     );
   }
 
@@ -106,6 +86,8 @@ class PatientUser {
         'solo': solo,
         'hospitalId': hospitalId,
         'hospitalName': hospitalName,
+        'departmentId': departmentId,
+        'departmentName': departmentName,
       };
 
   factory PatientUser.fromJson(Map<String, dynamic> json) => PatientUser(
@@ -119,5 +101,7 @@ class PatientUser {
         solo: json['solo'] as bool?,
         hospitalId: json['hospitalId'] as String?,
         hospitalName: json['hospitalName'] as String?,
+        departmentId: json['departmentId'] as String?,
+        departmentName: json['departmentName'] as String?,
       );
 }

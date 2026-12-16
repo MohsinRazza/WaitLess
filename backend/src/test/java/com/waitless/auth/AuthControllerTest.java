@@ -52,7 +52,7 @@ class AuthControllerTest {
         UUID id = UUID.randomUUID();
         UserSummary summary = new UserSummary(
                 id, "Ali Raza", "ali@example.com", "+923001234567",
-                Role.PATIENT, LocalDate.of(1998, 5, 14), null, null, null, null
+                Role.PATIENT, LocalDate.of(1998, 5, 14), null, null, null, null, null, null
         );
         when(authenticationService.registerPatient(any())).thenReturn(new AuthResponse("jwt-token", summary));
 
@@ -94,7 +94,7 @@ class AuthControllerTest {
         UUID id = UUID.randomUUID();
         UserSummary summary = new UserSummary(
                 id, "Ali Raza", "ali@example.com", "+923001234567",
-                Role.PATIENT, null, null, null, null, null
+                Role.PATIENT, null, null, null, null, null, null, null
         );
         when(authenticationService.login(any()))
                 .thenReturn(new AuthResponse("jwt-token", summary))
@@ -138,7 +138,7 @@ class AuthControllerTest {
                 .thenReturn(new AuthenticatedUser(userId, "ali@example.com", Role.PATIENT, "Ali Raza"));
         when(authenticationService.getCurrentUser(userId))
                 .thenReturn(new UserSummary(userId, "Ali Raza", "ali@example.com", "+923001234567",
-                        Role.PATIENT, null, null, null, null, null));
+                        Role.PATIENT, null, null, null, null, null, null, null));
 
         mockMvc.perform(get("/api/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
@@ -154,7 +154,7 @@ class AuthControllerTest {
                 .thenReturn(new AuthenticatedUser(userId, "ali@example.com", Role.PATIENT, "Ali Raza"));
         when(authenticationService.updateProfile(eq(userId), any()))
                 .thenReturn(new UserSummary(userId, "Ali Updated", "ali@example.com", "+923009998877",
-                        Role.PATIENT, LocalDate.of(1998, 5, 14), null, null, null, null));
+                        Role.PATIENT, LocalDate.of(1998, 5, 14), null, null, null, null, null, null));
 
         mockMvc.perform(put("/api/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")

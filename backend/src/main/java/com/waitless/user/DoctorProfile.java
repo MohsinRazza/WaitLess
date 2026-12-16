@@ -2,6 +2,7 @@ package com.waitless.user;
 
 import java.util.UUID;
 
+import com.waitless.directory.Department;
 import com.waitless.directory.Hospital;
 
 import jakarta.persistence.Column;
@@ -40,6 +41,10 @@ public class DoctorProfile {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "hospital_id")
     private Hospital hospital;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "department_id")
+    private Department department;
 
     @Column(nullable = false, length = 120)
     private String specialization;

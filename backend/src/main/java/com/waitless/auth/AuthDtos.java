@@ -35,7 +35,8 @@ public final class AuthDtos {
             @NotBlank(message = "Password is required") @Size(min = 6, message = "Password must be at least 6 characters") String password,
             @NotBlank(message = "Specialization is required") String specialization,
             boolean solo,
-            UUID hospitalId
+            UUID hospitalId,
+            UUID departmentId
     ) {
     }
 
@@ -66,7 +67,9 @@ public final class AuthDtos {
             String specialization,
             Boolean solo,
             UUID hospitalId,
-            String hospitalName
+            String hospitalName,
+            UUID departmentId,
+            String departmentName
     ) {
     }
 

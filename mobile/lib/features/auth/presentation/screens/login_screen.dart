@@ -5,6 +5,7 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/widgets/soft_card.dart';
 import '../../../../core/widgets/waitless_logo.dart';
+import '../../../home/data/models/directory_models.dart';
 import '../../data/models/patient_user.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -51,24 +52,15 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
   ];
 
-  void _fillTestCredentials(String email, String password) {
-    setState(() {
-      _isRegister = false;
-      _emailCtrl.text = email;
-      _passwordCtrl.text = password;
-    });
-  }
-
   bool _isRegister = false;
   bool _obscurePassword = true;
   UserRole _selectedRole = UserRole.patient;
 
-  // Doctor registration state
-  bool _isSolo = false;
-  bool _loadingHospitals = false;
-  String? _hospitalLoadError;
-  List<HospitalOption> _hospitals = const [];
-  HospitalOption? _selectedHospital;
+  // Doctor registration department state
+  bool _loadingDepartments = false;
+  String? _departmentLoadError;
+  List<DirectoryDepartment> _departments = const [];
+  DirectoryDepartment? _selectedDepartment;
 
   @override
   void dispose() {
@@ -83,27 +75,35 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _loadHospitals() async {
+  void _fillTestCredentials(String email, String password) {
     setState(() {
-      _loadingHospitals = true;
-      _hospitalLoadError = null;
+      _isRegister = false;
+      _emailCtrl.text = email;
+      _passwordCtrl.text = password;
+    });
+  }
+
+  Future<void> _loadDepartments() async {
+    setState(() {
+      _loadingDepartments = true;
+      _departmentLoadError = null;
     });
     try {
-      final list = await widget.state.fetchRegisteredHospitals();
+      final list = await widget.state.fetchDirectoryDepartments();
       if (!mounted) return;
       setState(() {
-        _hospitals = list;
-        if (_selectedHospital != null &&
-            !list.any((h) => h.id == _selectedHospital!.id)) {
-          _selectedHospital = null;
+        _departments = list;
+        if (_selectedDepartment != null &&
+            !list.any((d) => d.id == _selectedDepartment!.id)) {
+          _selectedDepartment = null;
         }
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _hospitalLoadError = e.toString());
+      setState(() => _departmentLoadError = e.toString());
     } finally {
       if (mounted) {
-        setState(() => _loadingHospitals = false);
+        setState(() => _loadingDepartments = false);
       }
     }
   }
@@ -111,8 +111,8 @@ class _LoginScreenState extends State<LoginScreen> {
   void _onSelectRole(UserRole role) {
     if (_selectedRole == role) return;
     setState(() => _selectedRole = role);
-    if (role == UserRole.doctor && !_isSolo && _hospitals.isEmpty) {
-      _loadHospitals();
+    if (role == UserRole.doctor && _departments.isEmpty) {
+      _loadDepartments();
     }
   }
 
@@ -136,9 +136,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (_isRegister &&
         _selectedRole == UserRole.doctor &&
-        !_isSolo &&
-        _selectedHospital == null) {
-      _showError('Please select a hospital or enable Solo Practice.');
+        _departments.isNotEmpty &&
+        _selectedDepartment == null) {
+      _showError('Please select your department.');
       return;
     }
 
@@ -165,8 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
             phone: _phoneCtrl.text,
             password: _passwordCtrl.text,
             specialization: _specializationCtrl.text,
-            solo: _isSolo,
-            hospital: _isSolo ? null : _selectedHospital,
+            department: _selectedDepartment,
           );
         case UserRole.admin:
           await widget.state.registerAdmin(
@@ -207,11 +206,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return 'Sign in as a Patient, Doctor, or Hospital Admin';
     }
     return switch (_selectedRole) {
-      UserRole.patient => 'Register to book appointments & track live queues',
-      UserRole.doctor =>
-        'Join a registered hospital or register your solo practice',
+      UserRole.patient => 'Register to choose a doctor & get a queue ticket',
+      UserRole.doctor => 'Select your hospital department and register',
       UserRole.admin =>
-        'Register your hospital & admin account (full admin controls are on the web portal)',
+        'Register hospital admin account (full admin tools are on the web portal)',
     };
   }
 
@@ -391,7 +389,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textInputAction: TextInputAction.done,
                                 decoration: const InputDecoration(
                                   labelText: 'Specialization',
-                                  hintText: 'e.g. Cardiology, General Medicine',
+                                  hintText: 'e.g. Heart Specialist, Physician',
                                   prefixIcon: Icon(
                                     Icons.medical_services_outlined,
                                   ),
@@ -404,44 +402,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                             const SizedBox(height: 14),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: SwitchListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 2,
-                                ),
-                                title: const Text(
-                                  'Solo Practice',
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                subtitle: const Text(
-                                  'Independent clinic (not attached to a hospital)',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                                value: _isSolo,
-                                onChanged: (val) {
-                                  setState(() => _isSolo = val);
-                                  if (!val && _hospitals.isEmpty) {
-                                    _loadHospitals();
-                                  }
-                                },
-                              ),
-                            ),
-                            if (!_isSolo) ...[
-                              const SizedBox(height: 14),
-                              _buildHospitalPicker(),
-                            ],
+                            _buildDepartmentPicker(),
                           ],
                           if (_isRegister &&
                               _selectedRole == UserRole.admin) ...[
@@ -497,7 +458,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'Admin accounts created here register your hospital. Full administrative tools will be accessed on the web portal.',
+                                      'Admin accounts created here register the hospital. Full administrative tools will be accessed on the web portal.',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         height: 1.35,
@@ -545,9 +506,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       });
                       if (_isRegister &&
                           _selectedRole == UserRole.doctor &&
-                          !_isSolo &&
-                          _hospitals.isEmpty) {
-                        _loadHospitals();
+                          _departments.isEmpty) {
+                        _loadDepartments();
                       }
                     },
                     child: Text(
@@ -566,6 +526,108 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildDepartmentPicker() {
+    if (_loadingDepartments) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Text(
+              'Loading hospital departments...',
+              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_departmentLoadError != null) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.errorSurface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.error_outline,
+              color: AppColors.onErrorContainer,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _departmentLoadError!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.onErrorContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: _loadDepartments,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.category_outlined,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<DirectoryDepartment>(
+                isExpanded: true,
+                hint: const Text(
+                  'Select Department',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                value: _selectedDepartment,
+                items: _departments
+                    .map(
+                      (d) => DropdownMenuItem<DirectoryDepartment>(
+                        value: d,
+                        child: Text(d.name, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) => setState(() => _selectedDepartment = val),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Refresh departments',
+            onPressed: _loadDepartments,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+          ),
+        ],
       ),
     );
   }
@@ -669,149 +731,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHospitalPicker() {
-    if (_loadingHospitals) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Row(
-          children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
-            Text(
-              'Loading registered hospitals...',
-              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_hospitalLoadError != null) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.errorSurface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.error_outline,
-              color: AppColors.onErrorContainer,
-              size: 18,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                _hospitalLoadError!,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.onErrorContainer,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: _loadHospitals,
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_hospitals.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.warningSurface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.info_outline_rounded,
-              color: AppColors.warning,
-              size: 18,
-            ),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text(
-                'No hospitals registered yet. Register a hospital as Admin first, or enable Solo Practice.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Refresh hospitals',
-              onPressed: _loadHospitals,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.local_hospital_outlined,
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<HospitalOption>(
-                isExpanded: true,
-                hint: const Text(
-                  'Select Hospital',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                value: _selectedHospital,
-                items: _hospitals
-                    .map(
-                      (h) => DropdownMenuItem<HospitalOption>(
-                        value: h,
-                        child: Text(
-                          h.address.isNotEmpty
-                              ? '${h.name} — ${h.address}'
-                              : h.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) => setState(() => _selectedHospital = val),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Refresh hospitals',
-            onPressed: _loadHospitals,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
           ),
         ],
       ),

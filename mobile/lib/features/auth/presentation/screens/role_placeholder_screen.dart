@@ -115,17 +115,12 @@ class RolePlaceholderScreen extends StatelessWidget {
               const SizedBox(height: 8),
               _DetailRow(label: 'Specialization', value: user.specialization!),
             ],
-            if (user.role == UserRole.doctor) ...[
+            if (user.departmentName != null &&
+                user.departmentName!.isNotEmpty) ...[
               const SizedBox(height: 8),
-              _DetailRow(
-                label: 'Practice',
-                value: user.solo == true
-                    ? 'Solo Practice'
-                    : (user.hospitalName ?? 'Assigned Hospital'),
-              ),
+              _DetailRow(label: 'Department', value: user.departmentName!),
             ],
-            if (user.role == UserRole.admin &&
-                user.hospitalName != null &&
+            if (user.hospitalName != null &&
                 user.hospitalName!.isNotEmpty) ...[
               const SizedBox(height: 8),
               _DetailRow(label: 'Hospital', value: user.hospitalName!),

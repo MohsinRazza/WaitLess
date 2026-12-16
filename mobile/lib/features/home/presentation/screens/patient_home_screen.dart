@@ -17,14 +17,14 @@ class PatientHomeScreen extends StatefulWidget {
 
 class _PatientHomeScreenState extends State<PatientHomeScreen> {
   static const _filterNone = '__NONE__';
-  static const _filterSolo = '__SOLO__';
 
   final _searchCtrl = TextEditingController();
 
-  List<DirectoryHospital> _hospitals = const [];
+  DirectoryHospital? _hospital;
+  List<DirectoryDepartment> _departments = const [];
   List<DirectoryDoctor> _doctors = const [];
 
-  String _selectedHospitalFilter = _filterNone;
+  String _selectedDepartmentId = _filterNone;
   bool _loading = true;
   bool _loadingDoctors = false;
   String? _error;
@@ -48,21 +48,21 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     });
     try {
       final hospitals = await widget.state.fetchDirectoryHospitals();
+      final departments = await widget.state.fetchDirectoryDepartments();
       if (!mounted) return;
 
-      // Reset selected hospital if it no longer exists
-      var filter = _selectedHospitalFilter;
-      if (filter != _filterNone &&
-          filter != _filterSolo &&
-          !hospitals.any((h) => h.id == filter)) {
-        filter = _filterNone;
+      var deptFilter = _selectedDepartmentId;
+      if (deptFilter != _filterNone &&
+          !departments.any((d) => d.id == deptFilter)) {
+        deptFilter = _filterNone;
       }
 
-      final doctors = await _fetchDoctorsForFilter(filter);
+      final doctors = await _fetchDoctorsForDepartment(deptFilter);
       if (!mounted) return;
       setState(() {
-        _hospitals = hospitals;
-        _selectedHospitalFilter = filter;
+        _hospital = hospitals.isNotEmpty ? hospitals.first : null;
+        _departments = departments;
+        _selectedDepartmentId = deptFilter;
         _doctors = doctors;
       });
     } catch (e) {
@@ -75,28 +75,22 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     }
   }
 
-  Future<List<DirectoryDoctor>> _fetchDoctorsForFilter(String filter) {
+  Future<List<DirectoryDoctor>> _fetchDoctorsForDepartment(String deptFilter) {
     final query = _searchCtrl.text.trim();
-    if (filter == _filterSolo) {
-      return widget.state.fetchDirectoryDoctors(solo: true, query: query);
-    }
-    if (filter == _filterNone) {
-      return widget.state.fetchDirectoryDoctors(query: query);
-    }
     return widget.state.fetchDirectoryDoctors(
-      hospitalId: filter,
+      departmentId: deptFilter == _filterNone ? null : deptFilter,
       query: query,
     );
   }
 
-  Future<void> _applyFilter(String filter) async {
+  Future<void> _applyDepartmentFilter(String deptFilter) async {
     setState(() {
-      _selectedHospitalFilter = filter;
+      _selectedDepartmentId = deptFilter;
       _loadingDoctors = true;
       _error = null;
     });
     try {
-      final doctors = await _fetchDoctorsForFilter(filter);
+      final doctors = await _fetchDoctorsForDepartment(deptFilter);
       if (!mounted) return;
       setState(() => _doctors = doctors);
     } catch (e) {
@@ -109,6 +103,14 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     }
   }
 
+  DirectoryDepartment? get _selectedDepartment {
+    if (_selectedDepartmentId == _filterNone) return null;
+    for (final dep in _departments) {
+      if (dep.id == _selectedDepartmentId) return dep;
+    }
+    return null;
+  }
+
   void _openGetTicket(DirectoryDoctor doctor) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -118,7 +120,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
           icon: Icons.confirmation_number_outlined,
           heading: 'Queue Ticket Coming Soon',
           message:
-              'You selected ${doctor.name} (${doctor.locationLabel}). Taking a queue ticket and seeing your waiting time will be ready here soon.',
+              'You selected ${doctor.name} (${doctor.departmentLabel}). Taking a queue ticket and seeing your waiting time will be ready here soon.',
           extraContent: SoftCard(
             borderRadius: 20,
             padding: const EdgeInsets.all(18),
@@ -135,7 +137,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  doctor.specialization,
+                  '${doctor.departmentLabel} • ${doctor.specialization}',
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -145,29 +147,32 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 const SizedBox(height: 10),
                 const Divider(height: 1, color: AppColors.border),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.local_hospital_outlined,
-                      size: 16,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        doctor.hospitalAddress != null &&
-                                doctor.hospitalAddress!.isNotEmpty
-                            ? '${doctor.locationLabel} • ${doctor.hospitalAddress}'
-                            : doctor.locationLabel,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
+                if (doctor.hospitalName != null &&
+                    doctor.hospitalName!.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.local_hospital_outlined,
+                        size: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          doctor.hospitalAddress != null &&
+                                  doctor.hospitalAddress!.isNotEmpty
+                              ? '${doctor.hospitalName} • ${doctor.hospitalAddress}'
+                              : doctor.hospitalName!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 Row(
                   children: [
                     const Icon(
@@ -193,22 +198,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     );
   }
 
-  String get _selectedHospitalLabel {
-    if (_selectedHospitalFilter == _filterNone) {
-      return 'All hospitals & private clinics';
-    }
-    if (_selectedHospitalFilter == _filterSolo) {
-      return 'Private clinics';
-    }
-    for (final h in _hospitals) {
-      if (h.id == _selectedHospitalFilter) return h.name;
-    }
-    return 'Selected hospital';
-  }
-
   @override
   Widget build(BuildContext context) {
     final userName = widget.state.user?.name ?? 'Patient';
+    final selectedDept = _selectedDepartment;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -240,7 +233,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
-            _buildSearchAndHospitalCard(),
+            if (_hospital != null) ...[
+              _buildHospitalBanner(_hospital!),
+              const SizedBox(height: 12),
+            ],
+            _buildSearchAndDepartmentCard(selectedDept),
             const SizedBox(height: 16),
             if (_loading)
               const Padding(
@@ -255,9 +252,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      _selectedHospitalLabel,
+                      selectedDept != null
+                          ? '${selectedDept.name} Doctors'
+                          : 'All Departments',
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
@@ -300,7 +299,61 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
     );
   }
 
-  Widget _buildSearchAndHospitalCard() {
+  Widget _buildHospitalBanner(DirectoryHospital hospital) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppColors.heroShadow,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.local_hospital_rounded,
+              color: AppColors.accentLight,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hospital.name,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                if (hospital.address.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    hospital.address,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.primarySurface,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchAndDepartmentCard(DirectoryDepartment? selectedDept) {
     return SoftCard(
       borderRadius: 20,
       padding: const EdgeInsets.all(16),
@@ -308,7 +361,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Choose a hospital and doctor to get your queue ticket',
+            'Pick a department and choose a doctor to get your queue ticket',
             style: TextStyle(
               fontSize: 13.5,
               color: AppColors.textSecondary,
@@ -320,10 +373,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             child: TextField(
               controller: _searchCtrl,
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _applyFilter(_selectedHospitalFilter),
+              onSubmitted: (_) =>
+                  _applyDepartmentFilter(_selectedDepartmentId),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                hintText: 'Search doctor, specialty, or hospital',
+                hintText: 'Search doctor or department',
                 prefixIcon: const Icon(Icons.search_rounded),
                 fillColor: AppColors.background,
                 suffixIcon: _searchCtrl.text.isNotEmpty
@@ -332,20 +386,21 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                         icon: const Icon(Icons.close_rounded, size: 18),
                         onPressed: () {
                           _searchCtrl.clear();
-                          _applyFilter(_selectedHospitalFilter);
+                          _applyDepartmentFilter(_selectedDepartmentId);
                         },
                       )
                     : IconButton(
                         tooltip: 'Search',
                         icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                        onPressed: () => _applyFilter(_selectedHospitalFilter),
+                        onPressed: () =>
+                            _applyDepartmentFilter(_selectedDepartmentId),
                       ),
               ),
             ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'Hospital',
+            'Department',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
@@ -362,7 +417,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             child: Row(
               children: [
                 const Icon(
-                  Icons.local_hospital_outlined,
+                  Icons.category_outlined,
                   color: AppColors.primary,
                   size: 20,
                 ),
@@ -371,29 +426,25 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       isExpanded: true,
-                      value: _selectedHospitalFilter,
+                      value: _selectedDepartmentId,
                       items: [
                         const DropdownMenuItem<String>(
                           value: _filterNone,
                           child: Text('None (Show all doctors)'),
                         ),
-                        ..._hospitals.map(
-                          (h) => DropdownMenuItem<String>(
-                            value: h.id,
+                        ..._departments.map(
+                          (d) => DropdownMenuItem<String>(
+                            value: d.id,
                             child: Text(
-                              '${h.name} (${h.doctorCount})',
+                              '${d.name} (${d.doctorCount})',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
-                        const DropdownMenuItem<String>(
-                          value: _filterSolo,
-                          child: Text('Private Clinic (No Hospital)'),
-                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) {
-                          _applyFilter(val);
+                          _applyDepartmentFilter(val);
                         }
                       },
                     ),
@@ -402,6 +453,16 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
               ],
             ),
           ),
+          if (selectedDept != null && selectedDept.description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              selectedDept.description,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -447,7 +508,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   Widget _buildEmptyCard() {
-    final hasFilters = _selectedHospitalFilter != _filterNone ||
+    final hasFilters = _selectedDepartmentId != _filterNone ||
         _searchCtrl.text.trim().isNotEmpty;
     return SoftCard(
       borderRadius: 20,
@@ -471,7 +532,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
           const SizedBox(height: 6),
           Text(
             hasFilters
-                ? 'Try choosing None in the hospital list or clearing your search.'
+                ? 'Try choosing None in the department list or clearing your search.'
                 : 'No doctors are registered yet.',
             textAlign: TextAlign.center,
             style: const TextStyle(
@@ -484,7 +545,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             OutlinedButton(
               onPressed: () {
                 _searchCtrl.clear();
-                _applyFilter(_filterNone);
+                _applyDepartmentFilter(_filterNone);
               },
               child: const Text('Show All Doctors'),
             ),
@@ -508,8 +569,7 @@ class _DoctorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final initial =
         doctor.name.replaceFirst(RegExp(r'^Dr\.?\s*', caseSensitive: false), '');
-    final avatarChar =
-        initial.isNotEmpty ? initial[0].toUpperCase() : 'D';
+    final avatarChar = initial.isNotEmpty ? initial[0].toUpperCase() : 'D';
 
     return SoftCard(
       borderRadius: 20,
@@ -586,43 +646,32 @@ class _DoctorCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              Icon(
-                doctor.solo
-                    ? Icons.storefront_outlined
-                    : Icons.local_hospital_outlined,
+              const Icon(
+                Icons.category_outlined,
                 size: 16,
                 color: AppColors.textSecondary,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  doctor.hospitalAddress != null &&
-                          doctor.hospitalAddress!.isNotEmpty
-                      ? '${doctor.locationLabel} • ${doctor.hospitalAddress}'
-                      : doctor.locationLabel,
+                  doctor.departmentLabel,
                   style: const TextStyle(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
               const Icon(
                 Icons.schedule_rounded,
                 size: 16,
                 color: AppColors.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
               Text(
-                '~${doctor.avgConsultMinutes.round()} min per patient',
+                '~${doctor.avgConsultMinutes.round()} min/patient',
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12.5,
                   color: AppColors.textSecondary,
                 ),
               ),

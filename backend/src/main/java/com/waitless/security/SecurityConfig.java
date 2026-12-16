@@ -43,7 +43,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/hospitals/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/hospitals/**", "/api/departments/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

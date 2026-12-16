@@ -22,12 +22,13 @@ public class DoctorDirectoryController {
 
     @GetMapping
     public List<DoctorDto> listDoctors(
+            @RequestParam(name = "departmentId", required = false) UUID departmentId,
             @RequestParam(name = "hospitalId", required = false) UUID hospitalId,
             @RequestParam(name = "solo", required = false) Boolean solo,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "availableOnly", defaultValue = "false") boolean availableOnly
     ) {
-        return directoryService.listDoctors(hospitalId, solo, query, availableOnly);
+        return directoryService.listDoctors(departmentId, hospitalId, solo, query, availableOnly);
     }
 
     @GetMapping("/{doctorId}")

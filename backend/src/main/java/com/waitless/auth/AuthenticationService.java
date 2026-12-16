@@ -15,6 +15,8 @@ import com.waitless.auth.AuthDtos.PatientRegisterRequest;
 import com.waitless.auth.AuthDtos.UpdateProfileRequest;
 import com.waitless.auth.AuthDtos.UserSummary;
 import com.waitless.common.exception.ApiException;
+import com.waitless.directory.Department;
+import com.waitless.directory.DepartmentRepository;
 import com.waitless.directory.Hospital;
 import com.waitless.directory.HospitalRepository;
 import com.waitless.security.JwtService;
@@ -41,6 +43,7 @@ public class AuthenticationService {
     private final DoctorProfileRepository doctorProfileRepository;
     private final AdminProfileRepository adminProfileRepository;
     private final HospitalRepository hospitalRepository;
+    private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -64,7 +67,7 @@ public class AuthenticationService {
         log.info("Registered PATIENT id={} email={}", user.getId(), user.getEmail());
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
-                user.getRole(), profile.getDateOfBirth(), null, null, null, null
+                user.getRole(), profile.getDateOfBirth(), null, null, null, null, null, null
         ));
     }
 
@@ -72,13 +75,28 @@ public class AuthenticationService {
     public AuthResponse registerDoctor(DoctorRegisterRequest req) {
         ensureUniqueCredentials(req.email(), req.phone());
 
+        Department department = null;
+        if (req.departmentId() != null) {
+            department = departmentRepository.findById(req.departmentId())
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Selected department not found"));
+        }
+
         Hospital hospital = null;
         if (!req.solo()) {
-            if (req.hospitalId() == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Please select a hospital or choose Solo practice");
+            if (department != null) {
+                hospital = department.getHospital();
+            } else if (req.hospitalId() != null) {
+                hospital = hospitalRepository.findById(req.hospitalId())
+                        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Selected hospital not found"));
+            } else {
+                // Single-hospital fallback: attach to the primary hospital if one exists
+                hospital = hospitalRepository.findAllByOrderByNameAsc().stream()
+                        .findFirst()
+                        .orElseThrow(() -> new ApiException(
+                                HttpStatus.BAD_REQUEST,
+                                "Please select a department or hospital"
+                        ));
             }
-            hospital = hospitalRepository.findById(req.hospitalId())
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Selected hospital not found"));
         }
 
         User user = userRepository.save(User.builder()
@@ -92,20 +110,24 @@ public class AuthenticationService {
         DoctorProfile profile = doctorProfileRepository.save(DoctorProfile.builder()
                 .user(user)
                 .hospital(hospital)
+                .department(department)
                 .specialization(req.specialization().trim())
                 .solo(req.solo())
                 .avgConsultMinutes(9.0)
                 .available(true)
                 .build());
 
-        log.info("Registered DOCTOR id={} email={} solo={} hospital={}",
-                user.getId(), user.getEmail(), profile.isSolo(),
-                hospital != null ? hospital.getName() : "N/A");
+        log.info("Registered DOCTOR id={} email={} department={} hospital={}",
+                user.getId(), user.getEmail(),
+                department != null ? department.getName() : "N/A",
+                hospital != null ? hospital.getName() : "Solo");
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                 user.getRole(), null, profile.getSpecialization(), profile.isSolo(),
                 hospital != null ? hospital.getId() : null,
-                hospital != null ? hospital.getName() : null
+                hospital != null ? hospital.getName() : null,
+                department != null ? department.getId() : null,
+                department != null ? department.getName() : null
         ));
     }
 
@@ -136,7 +158,7 @@ public class AuthenticationService {
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                 user.getRole(), null, null, null,
-                hospital.getId(), hospital.getName()
+                hospital.getId(), hospital.getName(), null, null
         ));
     }
 
@@ -212,19 +234,22 @@ public class AuthenticationService {
                         .orElse(null);
                 yield new UserSummary(
                         user.getId(), user.getName(), user.getEmail(), user.getPhone(),
-                        user.getRole(), dob, null, null, null, null
+                        user.getRole(), dob, null, null, null, null, null, null
                 );
             }
             case DOCTOR -> {
                 var doc = doctorProfileRepository.findById(user.getId()).orElse(null);
                 Hospital h = doc != null ? doc.getHospital() : null;
+                Department dep = doc != null ? doc.getDepartment() : null;
                 yield new UserSummary(
                         user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                         user.getRole(), null,
                         doc != null ? doc.getSpecialization() : null,
                         doc != null ? doc.isSolo() : null,
                         h != null ? h.getId() : null,
-                        h != null ? h.getName() : null
+                        h != null ? h.getName() : null,
+                        dep != null ? dep.getId() : null,
+                        dep != null ? dep.getName() : null
                 );
             }
             case ADMIN -> {
@@ -234,7 +259,8 @@ public class AuthenticationService {
                         user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                         user.getRole(), null, null, null,
                         h != null ? h.getId() : null,
-                        h != null ? h.getName() : null
+                        h != null ? h.getName() : null,
+                        null, null
                 );
             }
         };

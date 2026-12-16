@@ -32,6 +32,6 @@ public class HospitalController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "availableOnly", defaultValue = "false") boolean availableOnly
     ) {
-        return directoryService.listDoctors(hospitalId, null, query, availableOnly);
+        return directoryService.listDoctors(null, hospitalId, null, query, availableOnly);
     }
 }

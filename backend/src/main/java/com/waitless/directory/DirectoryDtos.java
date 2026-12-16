@@ -24,10 +24,28 @@ public final class DirectoryDtos {
         }
     }
 
+    public record DepartmentDto(
+            UUID id,
+            String name,
+            String description,
+            long doctorCount
+    ) {
+        public static DepartmentDto from(Department department, long doctorCount) {
+            return new DepartmentDto(
+                    department.getId(),
+                    department.getName(),
+                    department.getDescription(),
+                    doctorCount
+            );
+        }
+    }
+
     public record DoctorDto(
             UUID id,
             String name,
             String specialization,
+            UUID departmentId,
+            String departmentName,
             boolean solo,
             UUID hospitalId,
             String hospitalName,
@@ -37,10 +55,13 @@ public final class DirectoryDtos {
     ) {
         public static DoctorDto from(DoctorProfile doctor) {
             Hospital hospital = doctor.getHospital();
+            Department department = doctor.getDepartment();
             return new DoctorDto(
                     doctor.getUser().getId(),
                     doctor.getUser().getName(),
                     doctor.getSpecialization(),
+                    department != null ? department.getId() : null,
+                    department != null ? department.getName() : null,
                     doctor.isSolo(),
                     hospital != null ? hospital.getId() : null,
                     hospital != null ? hospital.getName() : null,

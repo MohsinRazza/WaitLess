@@ -44,31 +44,29 @@ class WaitLessState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<HospitalOption>> fetchRegisteredHospitals({String? query}) async {
-    if (AppConfig.useMockAuth) {
-      return const [];
-    }
-    return _authRepository.fetchHospitals(query: query);
-  }
-
   Future<List<DirectoryHospital>> fetchDirectoryHospitals({
     String? query,
   }) async {
-    if (AppConfig.useMockAuth) {
-      return const [];
-    }
+    if (AppConfig.useMockAuth) return const [];
     return _directoryRepository.fetchHospitals(query: query);
   }
 
+  Future<List<DirectoryDepartment>> fetchDirectoryDepartments({
+    String? query,
+  }) async {
+    if (AppConfig.useMockAuth) return const [];
+    return _directoryRepository.fetchDepartments(query: query);
+  }
+
   Future<List<DirectoryDoctor>> fetchDirectoryDoctors({
+    String? departmentId,
     String? hospitalId,
     bool? solo,
     String? query,
   }) async {
-    if (AppConfig.useMockAuth) {
-      return const [];
-    }
+    if (AppConfig.useMockAuth) return const [];
     return _directoryRepository.fetchDoctors(
+      departmentId: departmentId,
       hospitalId: hospitalId,
       solo: solo,
       query: query,
@@ -105,12 +103,14 @@ class WaitLessState extends ChangeNotifier {
           UserRole.doctor => 'Dr. Usman Tariq',
           UserRole.patient => 'Ali Raza',
         },
-        email: isEmail ? normalized : '${role.apiValue.toLowerCase()}@waitless.com',
+        email: isEmail
+            ? normalized
+            : '${role.apiValue.toLowerCase()}@waitless.com',
         phone: isEmail ? '+923003333333' : identifier.trim(),
         role: role,
         dateOfBirth: role == UserRole.patient ? '1998-05-14' : null,
-        specialization: role == UserRole.doctor ? 'Cardiology' : null,
-        solo: role == UserRole.doctor ? false : null,
+        specialization: role == UserRole.doctor ? 'Heart Specialist' : null,
+        departmentName: role == UserRole.doctor ? 'Cardiology' : null,
         hospitalName: role == UserRole.patient
             ? null
             : 'Aziz Bhatti Shaheed Hospital',
@@ -170,8 +170,7 @@ class WaitLessState extends ChangeNotifier {
     required String phone,
     required String password,
     required String specialization,
-    required bool solo,
-    HospitalOption? hospital,
+    DirectoryDepartment? department,
   }) async {
     _loading = true;
     notifyListeners();
@@ -183,8 +182,7 @@ class WaitLessState extends ChangeNotifier {
           phone: phone,
           password: password,
           specialization: specialization,
-          solo: solo,
-          hospitalId: hospital?.id,
+          departmentId: department?.id,
         );
         _apiClient.setAuthToken(session.token);
         _user = session.user;
@@ -200,9 +198,9 @@ class WaitLessState extends ChangeNotifier {
         phone: phone.trim(),
         role: UserRole.doctor,
         specialization: specialization.trim(),
-        solo: solo,
-        hospitalId: solo ? null : hospital?.id,
-        hospitalName: solo ? null : hospital?.name,
+        departmentId: department?.id,
+        departmentName: department?.name,
+        hospitalName: 'Aziz Bhatti Shaheed Hospital',
       );
       _user = user;
       await _storage.saveSession('demo-jwt-token', user.toJson());

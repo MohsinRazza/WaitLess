@@ -57,8 +57,7 @@ class AuthRepository {
     required String phone,
     required String password,
     required String specialization,
-    required bool solo,
-    String? hospitalId,
+    String? departmentId,
   }) async {
     final data = await _apiClient.post(
       '/auth/register/doctor',
@@ -68,9 +67,9 @@ class AuthRepository {
         'phone': phone.trim(),
         'password': password,
         'specialization': specialization.trim(),
-        'solo': solo,
-        if (!solo && hospitalId != null && hospitalId.isNotEmpty)
-          'hospitalId': hospitalId,
+        'solo': false,
+        if (departmentId != null && departmentId.isNotEmpty)
+          'departmentId': departmentId,
       },
     );
     return _parseAuthSession(data);
@@ -96,21 +95,6 @@ class AuthRepository {
       },
     );
     return _parseAuthSession(data);
-  }
-
-  Future<List<HospitalOption>> fetchHospitals({String? query}) async {
-    final trimmed = query?.trim();
-    final path = (trimmed != null && trimmed.isNotEmpty)
-        ? '/hospitals?q=${Uri.encodeQueryComponent(trimmed)}'
-        : '/hospitals';
-    final data = await _apiClient.get(path);
-    if (data is! List) {
-      return const [];
-    }
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(HospitalOption.fromJson)
-        .toList();
   }
 
   Future<PatientUser> getCurrentUser() async {
