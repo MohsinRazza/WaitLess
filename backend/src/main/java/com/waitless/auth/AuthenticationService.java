@@ -54,12 +54,15 @@ public class AuthenticationService {
                 .role(Role.PATIENT)
                 .build());
 
-        patientProfileRepository.save(PatientProfile.builder()
+        PatientProfile profile = patientProfileRepository.save(PatientProfile.builder()
                 .user(user)
                 .dateOfBirth(req.dateOfBirth())
                 .build());
 
-        return buildAuthResponse(user);
+        return buildAuthResponse(user, new UserSummary(
+                user.getId(), user.getName(), user.getEmail(), user.getPhone(),
+                user.getRole(), profile.getDateOfBirth(), null, null, null, null
+        ));
     }
 
     @Transactional
@@ -83,7 +86,7 @@ public class AuthenticationService {
                 .role(Role.DOCTOR)
                 .build());
 
-        doctorProfileRepository.save(DoctorProfile.builder()
+        DoctorProfile profile = doctorProfileRepository.save(DoctorProfile.builder()
                 .user(user)
                 .hospital(hospital)
                 .specialization(req.specialization().trim())
@@ -92,7 +95,12 @@ public class AuthenticationService {
                 .available(true)
                 .build());
 
-        return buildAuthResponse(user);
+        return buildAuthResponse(user, new UserSummary(
+                user.getId(), user.getName(), user.getEmail(), user.getPhone(),
+                user.getRole(), null, profile.getSpecialization(), profile.isSolo(),
+                hospital != null ? hospital.getId() : null,
+                hospital != null ? hospital.getName() : null
+        ));
     }
 
     @Transactional
@@ -117,7 +125,11 @@ public class AuthenticationService {
                 .hospital(hospital)
                 .build());
 
-        return buildAuthResponse(user);
+        return buildAuthResponse(user, new UserSummary(
+                user.getId(), user.getName(), user.getEmail(), user.getPhone(),
+                user.getRole(), null, null, null,
+                hospital.getId(), hospital.getName()
+        ));
     }
 
     @Transactional(readOnly = true)
@@ -174,8 +186,12 @@ public class AuthenticationService {
     }
 
     private AuthResponse buildAuthResponse(User user) {
+        return buildAuthResponse(user, buildUserSummary(user));
+    }
+
+    private AuthResponse buildAuthResponse(User user, UserSummary summary) {
         String token = jwtService.generateToken(user);
-        return new AuthResponse(token, buildUserSummary(user));
+        return new AuthResponse(token, summary);
     }
 
     private UserSummary buildUserSummary(User user) {

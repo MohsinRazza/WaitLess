@@ -15,57 +15,121 @@ class ProfileScreen extends StatelessWidget {
     final nameCtrl = TextEditingController(text: user.name);
     final phoneCtrl = TextEditingController(text: user.phone);
     final dobCtrl = TextEditingController(text: user.dateOfBirth ?? '');
+    final messenger = ScaffoldMessenger.of(context);
+    var saving = false;
+    String? errorText;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Profile'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Full Name',
-                fillColor: AppColors.background,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Edit Profile'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Full Name',
+                  fillColor: AppColors.background,
+                ),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Phone',
+                  fillColor: AppColors.background,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: dobCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Date of Birth (YYYY-MM-DD)',
+                  fillColor: AppColors.background,
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  errorText!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phoneCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Phone',
-                fillColor: AppColors.background,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: dobCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Date of Birth (YYYY-MM-DD)',
-                fillColor: AppColors.background,
-              ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final name = nameCtrl.text.trim();
+                      final phone = phoneCtrl.text.trim();
+                      final dob = dobCtrl.text.trim();
+                      if (name.length < 2) {
+                        setDialogState(
+                          () => errorText = 'Enter your full name.',
+                        );
+                        return;
+                      }
+                      if (phone.length < 7) {
+                        setDialogState(
+                          () => errorText = 'Enter a valid phone number.',
+                        );
+                        return;
+                      }
+                      if (dob.isNotEmpty &&
+                          !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dob)) {
+                        setDialogState(
+                          () => errorText = 'Use YYYY-MM-DD for date of birth.',
+                        );
+                        return;
+                      }
+
+                      setDialogState(() {
+                        saving = true;
+                        errorText = null;
+                      });
+                      try {
+                        await state.updateProfile(
+                          name: name,
+                          phone: phone,
+                          dateOfBirth: dob.isEmpty ? null : dob,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Profile updated')),
+                        );
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          errorText = e.toString();
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              state.updateProfile(
-                name: nameCtrl.text,
-                phone: phoneCtrl.text,
-                dateOfBirth:
-                    dobCtrl.text.trim().isEmpty ? null : dobCtrl.text.trim(),
-              );
-              Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }

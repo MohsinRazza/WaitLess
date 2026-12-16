@@ -18,9 +18,15 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController(text: 'ali.raza@example.com');
-  final _phoneCtrl = TextEditingController(text: '+92 300 1234567');
-  final _passwordCtrl = TextEditingController(text: 'password123');
+  final _emailCtrl = TextEditingController(
+    text: AppConfig.useMockData ? 'ali.raza@example.com' : '',
+  );
+  final _phoneCtrl = TextEditingController(
+    text: AppConfig.useMockData ? '+92 300 1234567' : '',
+  );
+  final _passwordCtrl = TextEditingController(
+    text: AppConfig.useMockData ? 'password123' : '',
+  );
 
   bool _isRegister = false;
   bool _obscurePassword = true;
@@ -36,15 +42,25 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_isRegister) {
-      await widget.state.register(
-        name: _nameCtrl.text,
-        email: _emailCtrl.text,
-        phone: _phoneCtrl.text,
-        password: _passwordCtrl.text,
+    try {
+      if (_isRegister) {
+        await widget.state.register(
+          name: _nameCtrl.text,
+          email: _emailCtrl.text,
+          phone: _phoneCtrl.text,
+          password: _passwordCtrl.text,
+        );
+      } else {
+        await widget.state.login(_emailCtrl.text, _passwordCtrl.text);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: AppColors.error,
+        ),
       );
-    } else {
-      await widget.state.login(_emailCtrl.text, _passwordCtrl.text);
     }
   }
 

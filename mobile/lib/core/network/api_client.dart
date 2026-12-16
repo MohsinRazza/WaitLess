@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -29,40 +30,59 @@ class ApiClient {
         if (_authToken != null) 'Authorization': 'Bearer $_authToken',
       };
 
-  Future<dynamic> get(String path) async {
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
-    final response = await _client
-        .get(uri, headers: _headers)
-        .timeout(const Duration(seconds: 10));
-    return _handleResponse(response);
-  }
+  Future<dynamic> get(String path) => _send(() {
+        final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+        return _client
+            .get(uri, headers: _headers)
+            .timeout(const Duration(seconds: 10));
+      });
 
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
-    final response = await _client
-        .post(
-          uri,
-          headers: _headers,
-          body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(const Duration(seconds: 10));
-    return _handleResponse(response);
-  }
+  Future<dynamic> post(String path, {Map<String, dynamic>? body}) => _send(() {
+        final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+        return _client
+            .post(
+              uri,
+              headers: _headers,
+              body: body != null ? jsonEncode(body) : null,
+            )
+            .timeout(const Duration(seconds: 10));
+      });
 
-  Future<dynamic> put(String path, {Map<String, dynamic>? body}) async {
-    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
-    final response = await _client
-        .put(
-          uri,
-          headers: _headers,
-          body: body != null ? jsonEncode(body) : null,
-        )
-        .timeout(const Duration(seconds: 10));
-    return _handleResponse(response);
+  Future<dynamic> put(String path, {Map<String, dynamic>? body}) => _send(() {
+        final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+        return _client
+            .put(
+              uri,
+              headers: _headers,
+              body: body != null ? jsonEncode(body) : null,
+            )
+            .timeout(const Duration(seconds: 10));
+      });
+
+  Future<dynamic> _send(Future<http.Response> Function() request) async {
+    try {
+      final response = await request();
+      return _handleResponse(response);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException('Server request timed out. Please try again.');
+    } on http.ClientException {
+      throw ApiException('Unable to reach server. Check your connection.');
+    } catch (_) {
+      throw ApiException('Network error. Please try again.');
+    }
   }
 
   dynamic _handleResponse(http.Response response) {
-    final body = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+    dynamic body;
+    if (response.body.isNotEmpty) {
+      try {
+        body = jsonDecode(response.body);
+      } on FormatException {
+        body = null;
+      }
+    }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return body;
     }
