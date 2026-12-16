@@ -6,8 +6,8 @@ import '../../../../core/widgets/soft_card.dart';
 import '../../../../core/widgets/under_development_screen.dart';
 import '../../data/models/patient_user.dart';
 
-/// Post-login landing screen for roles whose full workspaces are not yet built
-/// (Doctor mobile workspace & Admin web portal).
+/// Post-login landing screen embedding [UnderDevelopmentScreen] for each role
+/// until its dedicated pages are built and reviewed.
 class RolePlaceholderScreen extends StatelessWidget {
   const RolePlaceholderScreen({super.key, required this.state});
 
@@ -20,20 +20,36 @@ class RolePlaceholderScreen extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final isAdmin = user.role == UserRole.admin;
+    final (title, badge, icon, heading, message) = switch (user.role) {
+      UserRole.patient => (
+        'Patient Home',
+        'UNDER DEVELOPMENT',
+        Icons.person_outline_rounded,
+        'Patient Dashboard Under Development',
+        'You are signed in as a Patient. Appointment booking, live queue tracking, and prescriptions are currently under development.',
+      ),
+      UserRole.doctor => (
+        'Doctor Workspace',
+        'UNDER DEVELOPMENT',
+        Icons.medical_services_outlined,
+        'Doctor Workspace Under Development',
+        'Your Doctor account is signed in and ready. Live queue controls, consultations, and digital prescriptions are currently under development.',
+      ),
+      UserRole.admin => (
+        'Hospital Admin',
+        'WEB PORTAL • UNDER DEVELOPMENT',
+        Icons.admin_panel_settings_outlined,
+        'Admin Portal Under Development',
+        'Your Hospital Admin account and hospital have been registered. Full administrative controls will be available on the web portal, which is currently under development.',
+      ),
+    };
 
     return UnderDevelopmentScreen(
-      title: isAdmin ? 'Hospital Admin' : 'Doctor Workspace',
-      badgeLabel: isAdmin ? 'WEB PORTAL • UNDER DEVELOPMENT' : 'UNDER DEVELOPMENT',
-      icon: isAdmin
-          ? Icons.admin_panel_settings_outlined
-          : Icons.medical_services_outlined,
-      heading: isAdmin
-          ? 'Admin Portal Under Development'
-          : 'Doctor Workspace Under Development',
-      message: isAdmin
-          ? 'Your Hospital Admin account and hospital have been registered. Full administrative controls will be available on the web portal, which is currently under development.'
-          : 'Your Doctor account is signed in and ready. Live queue controls, consultations, and digital prescriptions are currently under development.',
+      title: title,
+      badgeLabel: badge,
+      icon: icon,
+      heading: heading,
+      message: message,
       onLogout: state.logout,
       extraContent: SoftCard(
         borderRadius: 20,
@@ -88,6 +104,12 @@ class RolePlaceholderScreen extends StatelessWidget {
             _DetailRow(label: 'Email', value: user.email),
             const SizedBox(height: 8),
             _DetailRow(label: 'Phone', value: user.phone),
+            if (user.role == UserRole.patient &&
+                user.dateOfBirth != null &&
+                user.dateOfBirth!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _DetailRow(label: 'Date of Birth', value: user.dateOfBirth!),
+            ],
             if (user.specialization != null &&
                 user.specialization!.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -102,7 +124,7 @@ class RolePlaceholderScreen extends StatelessWidget {
                     : (user.hospitalName ?? 'Assigned Hospital'),
               ),
             ],
-            if (isAdmin &&
+            if (user.role == UserRole.admin &&
                 user.hospitalName != null &&
                 user.hospitalName!.isNotEmpty) ...[
               const SizedBox(height: 8),

@@ -23,10 +23,4 @@ class AppConfig {
     'USE_MOCK_AUTH',
     defaultValue: false,
   );
-
-  /// Non-auth modules (booking, queue, prescriptions) stay mocked until wired.
-  static const bool useMockData = bool.fromEnvironment(
-    'USE_MOCK_DATA',
-    defaultValue: true,
-  );
 }
