@@ -29,7 +29,9 @@ import com.waitless.user.User;
 import com.waitless.user.UserRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
@@ -59,6 +61,7 @@ public class AuthenticationService {
                 .dateOfBirth(req.dateOfBirth())
                 .build());
 
+        log.info("Registered PATIENT id={} email={}", user.getId(), user.getEmail());
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                 user.getRole(), profile.getDateOfBirth(), null, null, null, null
@@ -95,6 +98,9 @@ public class AuthenticationService {
                 .available(true)
                 .build());
 
+        log.info("Registered DOCTOR id={} email={} solo={} hospital={}",
+                user.getId(), user.getEmail(), profile.isSolo(),
+                hospital != null ? hospital.getName() : "N/A");
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                 user.getRole(), null, profile.getSpecialization(), profile.isSolo(),
@@ -125,6 +131,8 @@ public class AuthenticationService {
                 .hospital(hospital)
                 .build());
 
+        log.info("Registered ADMIN id={} email={} hospital={} (id={})",
+                user.getId(), user.getEmail(), hospital.getName(), hospital.getId());
         return buildAuthResponse(user, new UserSummary(
                 user.getId(), user.getName(), user.getEmail(), user.getPhone(),
                 user.getRole(), null, null, null,
@@ -140,9 +148,11 @@ public class AuthenticationService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email/phone or password"));
 
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            log.warn("Failed login attempt for identifier={}", id);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email/phone or password");
         }
 
+        log.info("Login succeeded for {} id={} email={}", user.getRole(), user.getId(), user.getEmail());
         return buildAuthResponse(user);
     }
 

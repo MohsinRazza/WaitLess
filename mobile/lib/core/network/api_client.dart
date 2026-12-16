@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
@@ -30,14 +31,15 @@ class ApiClient {
         if (_authToken != null) 'Authorization': 'Bearer $_authToken',
       };
 
-  Future<dynamic> get(String path) => _send(() {
+  Future<dynamic> get(String path) => _send('GET', path, () {
         final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
         return _client
             .get(uri, headers: _headers)
             .timeout(const Duration(seconds: 10));
       });
 
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) => _send(() {
+  Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
+      _send('POST', path, () {
         final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
         return _client
             .post(
@@ -48,7 +50,8 @@ class ApiClient {
             .timeout(const Duration(seconds: 10));
       });
 
-  Future<dynamic> put(String path, {Map<String, dynamic>? body}) => _send(() {
+  Future<dynamic> put(String path, {Map<String, dynamic>? body}) =>
+      _send('PUT', path, () {
         final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
         return _client
             .put(
@@ -59,17 +62,27 @@ class ApiClient {
             .timeout(const Duration(seconds: 10));
       });
 
-  Future<dynamic> _send(Future<http.Response> Function() request) async {
+  Future<dynamic> _send(
+    String method,
+    String path,
+    Future<http.Response> Function() request,
+  ) async {
+    final url = '${AppConfig.apiBaseUrl}$path';
+    debugPrint('[API] --> $method $url');
     try {
       final response = await request();
+      debugPrint('[API] <-- ${response.statusCode} $method $path');
       return _handleResponse(response);
     } on ApiException {
       rethrow;
     } on TimeoutException {
+      debugPrint('[API] <-- TIMEOUT $method $path');
       throw ApiException('Server request timed out. Please try again.');
-    } on http.ClientException {
+    } on http.ClientException catch (e) {
+      debugPrint('[API] <-- CLIENT ERROR $method $path: ${e.message}');
       throw ApiException('Unable to reach server. Check your connection.');
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[API] <-- ERROR $method $path: $e');
       throw ApiException('Network error. Please try again.');
     }
   }

@@ -37,3 +37,8 @@ waitless:
     timeout-ms: ${AI_SERVICE_TIMEOUT_MS:2000}
   queue:
     notify-patients-ahead: 10,3
+
+logging:
+  level:
+    com.waitless: INFO
+    org.hibernate.SQL: DEBUG
