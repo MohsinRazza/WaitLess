@@ -1,0 +1,25 @@
+class AppConfig {
+  AppConfig._();
+
+  static const String appName = 'WaitLess';
+  static const String appTagline = 'AI-Assisted Hospital Queue & Appointments';
+  static const String logoAsset = 'assets/images/logo.png';
+
+  /// Override at build/run time with:
+  /// flutter run --dart-define=API_URL=http://192.168.1.10:8080/api
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'http://10.0.2.2:8080/api',
+  );
+
+  static const String wsBaseUrl = String.fromEnvironment(
+    'WS_URL',
+    defaultValue: 'ws://10.0.2.2:8080/ws',
+  );
+
+  /// Toggle to false once the Spring Boot backend endpoints are running.
+  static const bool useMockData = bool.fromEnvironment(
+    'USE_MOCK_DATA',
+    defaultValue: true,
+  );
+}
