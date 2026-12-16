@@ -17,7 +17,14 @@ class AppConfig {
     defaultValue: 'ws://10.0.2.2:8080/ws',
   );
 
-  /// Toggle to false once the Spring Boot backend endpoints are running.
+  /// Auth hits the live Spring Boot backend by default.
+  /// Pass --dart-define=USE_MOCK_AUTH=true to test auth offline without backend.
+  static const bool useMockAuth = bool.fromEnvironment(
+    'USE_MOCK_AUTH',
+    defaultValue: false,
+  );
+
+  /// Non-auth modules (booking, queue, prescriptions) stay mocked until wired.
   static const bool useMockData = bool.fromEnvironment(
     'USE_MOCK_DATA',
     defaultValue: true,

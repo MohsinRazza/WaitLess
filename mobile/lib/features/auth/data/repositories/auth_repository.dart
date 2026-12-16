@@ -51,9 +51,71 @@ class AuthRepository {
     return _parseAuthSession(data);
   }
 
+  Future<AuthSession> registerDoctor({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String specialization,
+    required bool solo,
+    String? hospitalId,
+  }) async {
+    final data = await _apiClient.post(
+      '/auth/register/doctor',
+      body: {
+        'name': name.trim(),
+        'email': email.trim(),
+        'phone': phone.trim(),
+        'password': password,
+        'specialization': specialization.trim(),
+        'solo': solo,
+        if (!solo && hospitalId != null && hospitalId.isNotEmpty)
+          'hospitalId': hospitalId,
+      },
+    );
+    return _parseAuthSession(data);
+  }
+
+  Future<AuthSession> registerAdmin({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String hospitalName,
+    required String hospitalAddress,
+  }) async {
+    final data = await _apiClient.post(
+      '/auth/register/admin',
+      body: {
+        'name': name.trim(),
+        'email': email.trim(),
+        'phone': phone.trim(),
+        'password': password,
+        'hospitalName': hospitalName.trim(),
+        'hospitalAddress': hospitalAddress.trim(),
+      },
+    );
+    return _parseAuthSession(data);
+  }
+
+  Future<List<HospitalOption>> fetchHospitals({String? query}) async {
+    final trimmed = query?.trim();
+    final path = (trimmed != null && trimmed.isNotEmpty)
+        ? '/hospitals?q=${Uri.encodeQueryComponent(trimmed)}'
+        : '/hospitals';
+    final data = await _apiClient.get(path);
+    if (data is! List) {
+      return const [];
+    }
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(HospitalOption.fromJson)
+        .toList();
+  }
+
   Future<PatientUser> getCurrentUser() async {
     final data = await _apiClient.get('/auth/me');
-    return _parsePatientUser(data);
+    return _parseUser(data);
   }
 
   Future<PatientUser> updateProfile({
@@ -72,7 +134,7 @@ class AuthRepository {
                 : null,
       },
     );
-    return _parsePatientUser(data);
+    return _parseUser(data);
   }
 
   AuthSession _parseAuthSession(dynamic data) {
@@ -84,19 +146,12 @@ class AuthRepository {
     if (token == null || token.isEmpty || userRaw is! Map<String, dynamic>) {
       throw ApiException('Invalid authentication payload from server.');
     }
-    final user = _parsePatientUser(userRaw);
-    return AuthSession(token: token, user: user);
+    return AuthSession(token: token, user: _parseUser(userRaw));
   }
 
-  PatientUser _parsePatientUser(dynamic data) {
+  PatientUser _parseUser(dynamic data) {
     if (data is! Map<String, dynamic>) {
       throw ApiException('Unexpected user profile response from server.');
-    }
-    final role = data['role'] as String?;
-    if (role != null && role != 'PATIENT') {
-      throw ApiException(
-        'This mobile app is for patients only. Please sign in on the web portal.',
-      );
     }
     return PatientUser.fromJson(data);
   }

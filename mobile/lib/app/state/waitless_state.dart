@@ -60,7 +60,7 @@ class WaitLessState extends ChangeNotifier {
     final savedUser = await _storage.getUser();
     if (savedToken != null && savedToken.isNotEmpty) {
       _apiClient.setAuthToken(savedToken);
-      if (!AppConfig.useMockData) {
+      if (!AppConfig.useMockAuth) {
         try {
           final freshUser = await _authRepository.getCurrentUser();
           _user = freshUser;
@@ -81,11 +81,24 @@ class WaitLessState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<HospitalOption>> fetchRegisteredHospitals({String? query}) async {
+    if (AppConfig.useMockAuth) {
+      final q = query?.trim().toLowerCase() ?? '';
+      return _hospitals
+          .where((h) => q.isEmpty || h.name.toLowerCase().contains(q))
+          .map(
+            (h) => HospitalOption(id: h.id, name: h.name, address: h.address),
+          )
+          .toList();
+    }
+    return _authRepository.fetchHospitals(query: query);
+  }
+
   Future<void> login(String identifier, String password) async {
     _loading = true;
     notifyListeners();
     try {
-      if (!AppConfig.useMockData) {
+      if (!AppConfig.useMockAuth) {
         final session = await _authRepository.login(
           identifier: identifier,
           password: password,
@@ -103,6 +116,7 @@ class WaitLessState extends ChangeNotifier {
         name: 'Ali Raza',
         email: isEmail ? identifier.trim() : 'ali.raza@example.com',
         phone: isEmail ? '+92 300 1234567' : identifier.trim(),
+        role: UserRole.patient,
         dateOfBirth: '1998-05-14',
       );
       _user = user;
@@ -123,7 +137,7 @@ class WaitLessState extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
-      if (!AppConfig.useMockData) {
+      if (!AppConfig.useMockAuth) {
         final session = await _authRepository.registerPatient(
           name: name,
           email: email,
@@ -143,7 +157,101 @@ class WaitLessState extends ChangeNotifier {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim(),
+        role: UserRole.patient,
         dateOfBirth: dateOfBirth,
+      );
+      _user = user;
+      await _storage.saveSession('demo-jwt-token', user.toJson());
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> registerDoctor({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String specialization,
+    required bool solo,
+    HospitalOption? hospital,
+  }) async {
+    _loading = true;
+    notifyListeners();
+    try {
+      if (!AppConfig.useMockAuth) {
+        final session = await _authRepository.registerDoctor(
+          name: name,
+          email: email,
+          phone: phone,
+          password: password,
+          specialization: specialization,
+          solo: solo,
+          hospitalId: hospital?.id,
+        );
+        _apiClient.setAuthToken(session.token);
+        _user = session.user;
+        await _storage.saveSession(session.token, session.user.toJson());
+        return;
+      }
+
+      await Future.delayed(const Duration(milliseconds: 500));
+      final user = PatientUser(
+        id: 'doc-${DateTime.now().millisecondsSinceEpoch}',
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        role: UserRole.doctor,
+        specialization: specialization.trim(),
+        solo: solo,
+        hospitalId: solo ? null : hospital?.id,
+        hospitalName: solo ? null : hospital?.name,
+      );
+      _user = user;
+      await _storage.saveSession('demo-jwt-token', user.toJson());
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> registerAdmin({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String hospitalName,
+    required String hospitalAddress,
+  }) async {
+    _loading = true;
+    notifyListeners();
+    try {
+      if (!AppConfig.useMockAuth) {
+        final session = await _authRepository.registerAdmin(
+          name: name,
+          email: email,
+          phone: phone,
+          password: password,
+          hospitalName: hospitalName,
+          hospitalAddress: hospitalAddress,
+        );
+        _apiClient.setAuthToken(session.token);
+        _user = session.user;
+        await _storage.saveSession(session.token, session.user.toJson());
+        return;
+      }
+
+      await Future.delayed(const Duration(milliseconds: 500));
+      final hospId = 'hosp-${DateTime.now().millisecondsSinceEpoch}';
+      final user = PatientUser(
+        id: 'adm-${DateTime.now().millisecondsSinceEpoch}',
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        role: UserRole.admin,
+        hospitalId: hospId,
+        hospitalName: hospitalName.trim(),
       );
       _user = user;
       await _storage.saveSession('demo-jwt-token', user.toJson());
@@ -166,7 +274,7 @@ class WaitLessState extends ChangeNotifier {
     String? dateOfBirth,
   }) async {
     if (_user == null) return;
-    if (!AppConfig.useMockData) {
+    if (!AppConfig.useMockAuth) {
       final updated = await _authRepository.updateProfile(
         name: name,
         phone: phone,
