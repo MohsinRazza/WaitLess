@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/widgets/logout_dialog.dart';
 import '../../../../core/widgets/soft_card.dart';
 
 class PatientAccountScreen extends StatelessWidget {
@@ -47,9 +48,35 @@ class PatientAccountScreen extends StatelessWidget {
               const SizedBox(height: 12),
               TextField(
                 controller: dobCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Date of Birth (YYYY-MM-DD)',
+                readOnly: true,
+                onTap: () async {
+                  final now = DateTime.now();
+                  final initial = DateTime.tryParse(dobCtrl.text.trim()) ??
+                      DateTime(now.year - 25, now.month, now.day);
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: initial,
+                    firstDate: DateTime(1900),
+                    lastDate: now,
+                  );
+                  if (picked == null) return;
+                  final y = picked.year.toString().padLeft(4, '0');
+                  final m = picked.month.toString().padLeft(2, '0');
+                  final d = picked.day.toString().padLeft(2, '0');
+                  setDialogState(() => dobCtrl.text = '$y-$m-$d');
+                },
+                decoration: InputDecoration(
+                  labelText: 'Date of Birth (Optional)',
+                  hintText: 'Tap to choose date',
                   fillColor: AppColors.background,
+                  suffixIcon: dobCtrl.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear date',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () =>
+                              setDialogState(() => dobCtrl.clear()),
+                        )
+                      : const Icon(Icons.calendar_today_outlined, size: 18),
                 ),
               ),
               if (errorText != null) ...[
@@ -222,7 +249,11 @@ class PatientAccountScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               FilledButton.icon(
-                onPressed: state.logout,
+                onPressed: () async {
+                  if (await showLogoutConfirmation(context)) {
+                    await state.logout();
+                  }
+                },
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.errorSurface,
                   foregroundColor: AppColors.onErrorContainer,

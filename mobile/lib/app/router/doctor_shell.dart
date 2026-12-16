@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/logout_dialog.dart';
 import '../../core/widgets/soft_card.dart';
 import '../../core/widgets/under_development_screen.dart';
 import '../../features/booking/presentation/screens/doctor_appointments_screen.dart';
@@ -18,6 +19,7 @@ class DoctorShell extends StatefulWidget {
 
 class _DoctorShellState extends State<DoctorShell> {
   int _index = 0;
+  int _waitingCount = 0;
   final _appointmentsRefreshSignal = ValueNotifier<int>(0);
 
   @override
@@ -29,7 +31,14 @@ class _DoctorShellState extends State<DoctorShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      DoctorQueueScreen(state: widget.state),
+      DoctorQueueScreen(
+        state: widget.state,
+        onWaitingCountChanged: (count) {
+          if (mounted && _waitingCount != count) {
+            setState(() => _waitingCount = count);
+          }
+        },
+      ),
       DoctorAppointmentsScreen(
         state: widget.state,
         refreshSignal: _appointmentsRefreshSignal,
@@ -45,6 +54,15 @@ class _DoctorShellState extends State<DoctorShell> {
       _DoctorAccountTab(state: widget.state),
     ];
 
+    Widget queueIcon(IconData icon) {
+      if (_waitingCount <= 0) return Icon(icon);
+      return Badge.count(
+        count: _waitingCount,
+        backgroundColor: AppColors.accent,
+        child: Icon(icon),
+      );
+    }
+
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -53,23 +71,23 @@ class _DoctorShellState extends State<DoctorShell> {
           setState(() => _index = i);
           if (i == 1) _appointmentsRefreshSignal.value++;
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.queue_outlined),
-            selectedIcon: Icon(Icons.queue_rounded),
+            icon: queueIcon(Icons.queue_outlined),
+            selectedIcon: queueIcon(Icons.queue_rounded),
             label: 'Queue',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             selectedIcon: Icon(Icons.calendar_month_rounded),
             label: 'Bookings',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.medication_outlined),
             selectedIcon: Icon(Icons.medication_rounded),
             label: 'Rx',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
             label: 'Account',
@@ -150,7 +168,11 @@ class _DoctorAccountTab extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           FilledButton.icon(
-            onPressed: state.logout,
+            onPressed: () async {
+              if (await showLogoutConfirmation(context)) {
+                await state.logout();
+              }
+            },
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.errorSurface,
               foregroundColor: AppColors.onErrorContainer,

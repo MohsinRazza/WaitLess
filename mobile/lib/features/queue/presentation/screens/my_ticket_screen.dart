@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/queue_models.dart';
 
@@ -14,11 +16,13 @@ class MyTicketScreen extends StatefulWidget {
     required this.state,
     required this.onFindDoctor,
     this.refreshSignal,
+    this.onActiveTicketsChanged,
   });
 
   final WaitLessState state;
   final VoidCallback onFindDoctor;
   final ValueNotifier<int>? refreshSignal;
+  final ValueChanged<List<PatientTicket>>? onActiveTicketsChanged;
 
   @override
   State<MyTicketScreen> createState() => _MyTicketScreenState();
@@ -28,6 +32,7 @@ class _MyTicketScreenState extends State<MyTicketScreen> {
   final _timeFmt = DateFormat('h:mm a');
 
   List<PatientTicket> _tickets = const [];
+  final Set<String> _alertedCalledTokenIds = {};
   bool _loading = true;
   bool _actionBusy = false;
   String? _error;
@@ -67,10 +72,23 @@ class _MyTicketScreenState extends State<MyTicketScreen> {
         includeHistory: true,
       );
       if (!mounted) return;
+
+      // Alert with haptic feedback when a token transitions into CALLED
+      for (final t in list) {
+        if (t.status == 'CALLED' &&
+            !_alertedCalledTokenIds.contains(t.tokenId)) {
+          _alertedCalledTokenIds.add(t.tokenId);
+          HapticFeedback.heavyImpact();
+        }
+      }
+
       setState(() {
         _tickets = list;
         _error = null;
       });
+      widget.onActiveTicketsChanged?.call(
+        list.where((t) => t.isActive).toList(),
+      );
     } catch (e) {
       if (!mounted) return;
       if (!silent) {
@@ -80,6 +98,32 @@ class _MyTicketScreenState extends State<MyTicketScreen> {
       if (mounted && !silent) {
         setState(() => _loading = false);
       }
+    }
+  }
+
+  Future<void> _checkIn(PatientTicket ticket) async {
+    setState(() => _actionBusy = true);
+    try {
+      await widget.state.appointmentRepository
+          .checkInAppointment(ticket.appointmentId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Checked in! Ticket ${ticket.tokenNumber} is now live.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      await _loadTickets();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -195,6 +239,7 @@ class _MyTicketScreenState extends State<MyTicketScreen> {
                       ticket: t,
                       timeFmt: _timeFmt,
                       actionBusy: _actionBusy,
+                      onCheckIn: () => _checkIn(t),
                       onCancel: () => _cancelTicket(t),
                       onRejoin: () => _rejoinTicket(t),
                     ),
@@ -310,15 +355,14 @@ class _MyTicketScreenState extends State<MyTicketScreen> {
   }
 }
 
-/// Authentic perforated digital OPD queue ticket:
-/// - Top midnight-navy header stub with big token number & live queue stats
-/// - Side semi-circular punch notches + dashed perforation tear line
-/// - Bottom crisp white paper stub with doctor details, times, barcode & actions
+/// Clean perforated OPD queue ticket with crisp notch shadows (no shadow bleed
+/// inside the cutouts) and a minimal verified ticket footer instead of a raw barcode.
 class _QueueTicketCard extends StatelessWidget {
   const _QueueTicketCard({
     required this.ticket,
     required this.timeFmt,
     required this.actionBusy,
+    required this.onCheckIn,
     required this.onCancel,
     required this.onRejoin,
   });
@@ -326,6 +370,7 @@ class _QueueTicketCard extends StatelessWidget {
   final PatientTicket ticket;
   final DateFormat timeFmt;
   final bool actionBusy;
+  final VoidCallback onCheckIn;
   final VoidCallback onCancel;
   final VoidCallback onRejoin;
 
@@ -334,7 +379,19 @@ class _QueueTicketCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isGenerated = ticket.status == 'GENERATED';
+    final isCalled = ticket.status == 'CALLED';
+    final isInService = ticket.status == 'IN_SERVICE';
+    final friendlyDate = DateFormatters.friendlyIsoDate(ticket.sessionDate);
+    final canCheckInNow =
+        isGenerated && DateFormatters.isTodayIso(ticket.sessionDate);
+
     final (statusColor, statusLabel, statusIcon) = switch (ticket.status) {
+      'GENERATED' => (
+        AppColors.primaryLight,
+        'RESERVED • $friendlyDate',
+        Icons.event_available_rounded,
+      ),
       'CALLED' => (
         AppColors.accent,
         'YOUR TURN — GO TO ROOM',
@@ -357,107 +414,144 @@ class _QueueTicketCard extends StatelessWidget {
       ),
     };
 
-    final shortRef = ticket.tokenId.length >= 8
-        ? ticket.tokenId.substring(0, 8).toUpperCase()
+    final shortRef = ticket.tokenId.length >= 6
+        ? ticket.tokenId.substring(0, 6).toUpperCase()
         : ticket.tokenId.toUpperCase();
 
-    return Container(
-      decoration: const BoxDecoration(
-        boxShadow: AppColors.heroShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // TOP STUB (Navy Token Header)
-          ClipPath(
-            clipper: const _TicketTopClipper(
-              cornerRadius: _cornerRadius,
-              notchRadius: _notchRadius,
-            ),
-            child: Container(
-              color: AppColors.primary,
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.local_hospital_rounded,
-                        size: 16,
-                        color: AppColors.accentLight,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          ticket.hospitalName ?? 'WaitLess Hospital OPD',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primarySurface,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        ticket.sessionDate,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // TOP STUB (Navy Token Header) — PhysicalShape clips shadow cleanly around notches!
+        PhysicalShape(
+          clipper: const _TicketTopClipper(
+            cornerRadius: _cornerRadius,
+            notchRadius: _notchRadius,
+          ),
+          color: AppColors.primary,
+          elevation: 6,
+          shadowColor: const Color(0x220E1B33),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.local_hospital_rounded,
+                      size: 16,
+                      color: AppColors.accentLight,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        ticket.hospitalName ?? 'WaitLess Hospital OPD',
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primarySurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      friendlyDate,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primarySurface,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(statusIcon, size: 14, color: Colors.white),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          statusLabel,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  isGenerated ? 'RESERVED TOKEN NO.' : 'QUEUE TICKET NO.',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.4,
+                    color: AppColors.primarySurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  ticket.tokenNumber,
+                  style: const TextStyle(
+                    fontSize: 54,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    letterSpacing: 1.5,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                if (isGenerated)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
+                      vertical: 11,
+                      horizontal: 14,
                     ),
                     decoration: BoxDecoration(
-                      color: statusColor,
-                      borderRadius: BorderRadius.circular(999),
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(statusIcon, size: 14, color: Colors.white),
-                        const SizedBox(width: 6),
-                        Text(
-                          statusLabel,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.7,
-                            color: Colors.white,
+                        const Icon(
+                          Icons.how_to_reg_outlined,
+                          size: 16,
+                          color: AppColors.accentLight,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            canCheckInNow
+                                ? 'Your visit is today — tap Check In below to join the queue'
+                                : 'Scheduled for $friendlyDate — check in on your visit day',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'QUEUE TICKET NO.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.4,
-                      color: AppColors.primarySurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    ticket.tokenNumber,
-                    style: const TextStyle(
-                      fontSize: 54,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: 1.5,
-                      height: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+                  )
+                else
                   Container(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -497,187 +591,206 @@ class _QueueTicketCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-
-          // PERFORATION TEAR LINE
-          Container(
-            color: Colors.transparent,
-            height: 2,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _notchRadius,
-                    ),
-                    child: CustomPaint(
-                      painter: _DashedLinePainter(
-                        color: AppColors.border,
-                        dashWidth: 7,
-                        dashSpace: 5,
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
+        ),
 
-          // BOTTOM STUB (Crisp White Paper Ticket Details)
-          ClipPath(
-            clipper: const _TicketBottomClipper(
-              cornerRadius: _cornerRadius,
-              notchRadius: _notchRadius,
-            ),
-            child: Container(
-              color: AppColors.surface,
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _TicketField(
-                          label: 'DOCTOR',
-                          value: ticket.doctorName,
-                          subValue: ticket.specialization,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentSurface,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          ticket.departmentName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.accentDeep,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _TicketField(
-                          label: 'ISSUED AT',
-                          value: ticket.issuedAt != null
-                              ? timeFmt.format(ticket.issuedAt!)
-                              : '—',
-                        ),
-                      ),
-                      Expanded(
-                        child: _TicketField(
-                          label: 'EXPECTED TURN',
-                          value: ticket.status == 'CALLED' ||
-                                  ticket.status == 'IN_SERVICE'
-                              ? 'Right Now'
-                              : (ticket.predictedStart != null
-                                  ? timeFmt.format(ticket.predictedStart!)
-                                  : '—'),
-                          valueColor: AppColors.accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (ticket.changeReason.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.info_outline_rounded,
-                            size: 15,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              ticket.changeReason,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  // Ticket Barcode Strip
-                  SizedBox(
-                    height: 36,
-                    child: CustomPaint(
-                      painter: _TicketBarcodePainter(
-                        seed: ticket.tokenId,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'WAITLESS  •  ${ticket.tokenNumber}  •  $shortRef',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.6,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                  if (ticket.canRejoin) ...[
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: actionBusy ? null : onRejoin,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.replay_rounded, size: 18),
-                      label: const Text('Rejoin Queue'),
-                    ),
-                  ],
-                  if (ticket.canCancel) ...[
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      onPressed: actionBusy ? null : onCancel,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.errorSurface,
-                        foregroundColor: AppColors.onErrorContainer,
-                      ),
-                      icon: const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text('Cancel Ticket'),
-                    ),
-                  ],
-                ],
+        // PERFORATION TEAR LINE (clean dashed divider between the two notches)
+        SizedBox(
+          height: 2,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _notchRadius),
+            child: CustomPaint(
+              painter: _DashedLinePainter(
+                color: AppColors.border,
+                dashWidth: 7,
+                dashSpace: 5,
               ),
             ),
           ),
-        ],
-      ),
+        ),
+
+        // BOTTOM STUB (Crisp White Paper Details) — PhysicalShape clips cleanly around notches!
+        PhysicalShape(
+          clipper: const _TicketBottomClipper(
+            cornerRadius: _cornerRadius,
+            notchRadius: _notchRadius,
+          ),
+          color: AppColors.surface,
+          elevation: 6,
+          shadowColor: const Color(0x180E1B33),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _TicketField(
+                        label: 'DOCTOR',
+                        value: ticket.doctorName,
+                        subValue: ticket.specialization,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentSurface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        ticket.departmentName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.accentDeep,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _TicketField(
+                        label: isGenerated ? 'VISIT DATE' : 'ISSUED AT',
+                        value: isGenerated
+                            ? friendlyDate
+                            : (ticket.issuedAt != null
+                                ? timeFmt.format(ticket.issuedAt!)
+                                : '—'),
+                      ),
+                    ),
+                    Expanded(
+                      child: _TicketField(
+                        label: isGenerated ? 'QUEUE STATUS' : 'EXPECTED TURN',
+                        value: isGenerated
+                            ? 'Not Checked In'
+                            : (isCalled || isInService)
+                                ? 'Right Now'
+                                : (ticket.predictedStart != null
+                                    ? timeFmt.format(ticket.predictedStart!)
+                                    : '—'),
+                        valueColor:
+                            isGenerated ? AppColors.primary : AppColors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+                if (ticket.changeReason.isNotEmpty && !isGenerated) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.info_outline_rounded,
+                          size: 15,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            ticket.changeReason,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                // Clean OPD Ticket Verification Strip
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.verified_outlined,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'OPD PASS  •  ${ticket.tokenNumber}  •  #$shortRef',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (canCheckInNow) ...[
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: actionBusy ? null : onCheckIn,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.success,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.how_to_reg_rounded, size: 18),
+                    label: const Text('Check In Now'),
+                  ),
+                ],
+                if (ticket.canRejoin) ...[
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: actionBusy ? null : onRejoin,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.replay_rounded, size: 18),
+                    label: const Text('Rejoin Queue'),
+                  ),
+                ],
+                if (ticket.canCancel) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: actionBusy ? null : onCancel,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.errorSurface,
+                      foregroundColor: AppColors.onErrorContainer,
+                    ),
+                    icon: const Icon(Icons.cancel_outlined, size: 18),
+                    label: const Text('Cancel Ticket'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -690,6 +803,7 @@ class _PastTicketStub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCompleted = ticket.status == 'COMPLETED';
+    final friendlyDate = DateFormatters.friendlyIsoDate(ticket.sessionDate);
     return SoftCard(
       borderRadius: 16,
       padding: EdgeInsets.zero,
@@ -759,7 +873,7 @@ class _PastTicketStub extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${ticket.departmentName} • ${ticket.sessionDate}',
+                            '${ticket.departmentName} • $friendlyDate',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
@@ -893,7 +1007,6 @@ class _TicketField extends StatelessWidget {
   }
 }
 
-/// Clips the top half of a ticket: rounded top corners + concave notches at bottom-left & bottom-right.
 class _TicketTopClipper extends CustomClipper<Path> {
   const _TicketTopClipper({
     required this.cornerRadius,
@@ -907,7 +1020,7 @@ class _TicketTopClipper extends CustomClipper<Path> {
   Path getClip(Size size) {
     final r = cornerRadius;
     final n = notchRadius;
-    final path = Path()
+    return Path()
       ..moveTo(0, r)
       ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
       ..lineTo(size.width - r, 0)
@@ -925,7 +1038,6 @@ class _TicketTopClipper extends CustomClipper<Path> {
         clockwise: false,
       )
       ..close();
-    return path;
   }
 
   @override
@@ -934,7 +1046,6 @@ class _TicketTopClipper extends CustomClipper<Path> {
       oldClipper.notchRadius != notchRadius;
 }
 
-/// Clips the bottom half of a ticket: concave notches at top-left & top-right + rounded bottom corners.
 class _TicketBottomClipper extends CustomClipper<Path> {
   const _TicketBottomClipper({
     required this.cornerRadius,
@@ -948,7 +1059,7 @@ class _TicketBottomClipper extends CustomClipper<Path> {
   Path getClip(Size size) {
     final r = cornerRadius;
     final n = notchRadius;
-    final path = Path()
+    return Path()
       ..moveTo(n, 0)
       ..lineTo(size.width - n, 0)
       ..arcToPoint(
@@ -973,7 +1084,6 @@ class _TicketBottomClipper extends CustomClipper<Path> {
         clockwise: false,
       )
       ..close();
-    return path;
   }
 
   @override
@@ -1032,44 +1142,4 @@ class _VerticalDashedLinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _VerticalDashedLinePainter oldDelegate) => false;
-}
-
-/// Deterministic barcode strip derived from the ticket's unique ID.
-class _TicketBarcodePainter extends CustomPainter {
-  const _TicketBarcodePainter({
-    required this.seed,
-    required this.color,
-  });
-
-  final String seed;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final codes = seed.codeUnits;
-    if (codes.isEmpty) return;
-
-    const totalBars = 42;
-    final slotWidth = size.width / totalBars;
-
-    for (var i = 0; i < totalBars; i++) {
-      final v = codes[i % codes.length] + i * 17;
-      if (i == 0 || i == totalBars - 1 || v % 3 != 0) {
-        final barWidth = (v % 4 == 0 ? 0.72 : 0.42) * slotWidth;
-        final x = i * slotWidth + (slotWidth - barWidth) / 2;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, 0, barWidth, size.height),
-            const Radius.circular(1),
-          ),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TicketBarcodePainter oldDelegate) =>
-      oldDelegate.seed != seed;
 }

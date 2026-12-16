@@ -192,6 +192,175 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  void _openServerSettingsDialog() {
+    final urlCtrl = TextEditingController(text: widget.state.apiBaseUrl);
+    var testing = false;
+    String? testMessage;
+    bool? testSuccess;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.dns_outlined, color: AppColors.primary, size: 22),
+              SizedBox(width: 8),
+              Text('Server Connection'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Use your Linux PC\'s Wi-Fi IP (e.g. http://192.168.1.15:8080/api) so you never need adb reverse.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: urlCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Backend API URL',
+                    hintText: 'http://192.168.1.15:8080/api',
+                    fillColor: AppColors.background,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      label: const Text(
+                        'USB (127.0.0.1)',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      onPressed: () {
+                        urlCtrl.text = 'http://127.0.0.1:8080/api';
+                        setDialogState(() {
+                          testMessage = null;
+                          testSuccess = null;
+                        });
+                      },
+                    ),
+                    ActionChip(
+                      label: const Text(
+                        'Emulator (10.0.2.2)',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      onPressed: () {
+                        urlCtrl.text = 'http://10.0.2.2:8080/api';
+                        setDialogState(() {
+                          testMessage = null;
+                          testSuccess = null;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: testing
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            testing = true;
+                            testMessage = null;
+                            testSuccess = null;
+                          });
+                          try {
+                            await widget.state.testServerHealth(urlCtrl.text);
+                            setDialogState(() {
+                              testing = false;
+                              testSuccess = true;
+                              testMessage = 'Connected! Backend server is UP.';
+                            });
+                          } catch (e) {
+                            setDialogState(() {
+                              testing = false;
+                              testSuccess = false;
+                              testMessage = e.toString();
+                            });
+                          }
+                        },
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.background,
+                    minimumSize: const Size.fromHeight(42),
+                  ),
+                  icon: testing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                  label: Text(testing ? 'Testing...' : 'Test Connection'),
+                ),
+                if (testMessage != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: testSuccess == true
+                          ? AppColors.successSurface
+                          : AppColors.errorSurface,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      testMessage!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: testSuccess == true
+                            ? AppColors.success
+                            : AppColors.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final raw = urlCtrl.text.trim();
+                if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+                  setDialogState(() {
+                    testSuccess = false;
+                    testMessage = 'URL must start with http:// or https://';
+                  });
+                  return;
+                }
+                await widget.state.updateApiBaseUrl(raw);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Server URL saved: ${widget.state.apiBaseUrl}'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   String get _headingText {
     if (!_isRegister) return 'Welcome Back';
     return switch (_selectedRole) {
@@ -226,6 +395,32 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ListenableBuilder(
+                      listenable: widget.state,
+                      builder: (context, _) => TextButton.icon(
+                        onPressed: _openServerSettingsDialog,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.textSecondary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
+                        icon: const Icon(Icons.dns_outlined, size: 17),
+                        label: Text(
+                          widget.state.apiBaseUrl
+                              .replaceFirst(RegExp(r'^https?://'), '')
+                              .replaceFirst(RegExp(r'/api$'), ''),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   const Center(child: WaitLessLogo(size: 56, wordmarkSize: 28)),
                   const SizedBox(height: 10),
                   const Text(

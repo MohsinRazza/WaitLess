@@ -37,6 +37,7 @@ class WaitLessState extends ChangeNotifier {
 
   QueueRepository get queueRepository => _queueRepository;
   AppointmentRepository get appointmentRepository => _appointmentRepository;
+  String get apiBaseUrl => _apiClient.baseUrl;
 
   PatientUser? _user;
   bool _initialized = false;
@@ -48,12 +49,27 @@ class WaitLessState extends ChangeNotifier {
   bool get isLoading => _loading;
 
   Future<void> init() async {
+    // Load any custom saved server URL (e.g. Linux PC Wi-Fi IP)
+    final savedUrl = await _storage.getApiBaseUrl();
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      _apiClient.setBaseUrl(savedUrl);
+    }
     // Always start on the login screen when the app launches.
     _user = null;
     _apiClient.setAuthToken(null);
     await _storage.clear();
     _initialized = true;
     notifyListeners();
+  }
+
+  Future<void> updateApiBaseUrl(String url) async {
+    _apiClient.setBaseUrl(url);
+    await _storage.saveApiBaseUrl(_apiClient.baseUrl);
+    notifyListeners();
+  }
+
+  Future<void> testServerHealth([String? overrideUrl]) {
+    return _apiClient.testServerHealth(overrideUrl);
   }
 
   Future<List<DirectoryHospital>> fetchDirectoryHospitals({

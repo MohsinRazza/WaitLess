@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/appointment_models.dart';
 
@@ -254,7 +255,7 @@ class _DoctorAppointmentRow extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  '${item.appointmentDate} • ${item.slotLabel}',
+                  '${DateFormatters.friendlyIsoDate(item.appointmentDate)} • ${item.slotLabel}',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -269,7 +270,7 @@ class _DoctorAppointmentRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  item.status,
+                  DateFormatters.friendlyAppointmentStatus(item.status),
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/state/waitless_state.dart';
@@ -12,11 +14,15 @@ class PatientHomeScreen extends StatefulWidget {
   const PatientHomeScreen({
     super.key,
     required this.state,
+    this.activeTicket,
+    this.onOpenMyTicket,
     this.onTicketIssued,
     this.onAppointmentBooked,
   });
 
   final WaitLessState state;
+  final PatientTicket? activeTicket;
+  final VoidCallback? onOpenMyTicket;
   final VoidCallback? onTicketIssued;
   final ValueChanged<AppointmentItem>? onAppointmentBooked;
 
@@ -28,6 +34,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   static const _filterNone = '__NONE__';
 
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
 
   DirectoryHospital? _hospital;
   List<DirectoryDepartment> _departments = const [];
@@ -46,8 +53,19 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String _) {
+    setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        _applyDepartmentFilter(_selectedDepartmentId);
+      }
+    });
   }
 
   Future<void> _loadInitial() async {
@@ -207,6 +225,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            if (widget.activeTicket != null) ...[
+              _buildActiveTicketBanner(widget.activeTicket!),
+              const SizedBox(height: 12),
+            ],
             if (_hospital != null) ...[
               _buildHospitalBanner(_hospital!),
               const SizedBox(height: 12),
@@ -268,6 +290,87 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                   ),
                 ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveTicketBanner(PatientTicket ticket) {
+    final isCalled = ticket.status == 'CALLED';
+    final isInService = ticket.status == 'IN_SERVICE';
+    final isGenerated = ticket.status == 'GENERATED';
+
+    final bg = isCalled
+        ? AppColors.accent
+        : isInService
+            ? AppColors.success
+            : AppColors.accentSurface;
+    final fg = (isCalled || isInService) ? Colors.white : AppColors.primary;
+
+    final subtitle = isCalled
+        ? 'It\'s your turn! Go to ${ticket.doctorName}\'s room'
+        : isInService
+            ? 'In consultation with ${ticket.doctorName}'
+            : isGenerated
+                ? 'Reserved with ${ticket.doctorName} • Tap to view'
+                : '${ticket.patientsAhead} ahead • ~${ticket.estimatedWaitMinutes} min wait';
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: widget.onOpenMyTicket,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: (isCalled || isInService)
+                    ? const Color(0x33FFFFFF)
+                    : AppColors.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                ticket.tokenNumber,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isCalled ? 'Your Ticket Is Called!' : 'Your Active Ticket',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: fg,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: (isCalled || isInService)
+                          ? const Color(0xE6FFFFFF)
+                          : AppColors.textSecondary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: fg),
           ],
         ),
       ),
@@ -348,9 +451,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
             child: TextField(
               controller: _searchCtrl,
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) =>
-                  _applyDepartmentFilter(_selectedDepartmentId),
-              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                _searchDebounce?.cancel();
+                _applyDepartmentFilter(_selectedDepartmentId);
+              },
+              onChanged: _onSearchChanged,
               decoration: InputDecoration(
                 hintText: 'Search doctor or department',
                 prefixIcon: const Icon(Icons.search_rounded),
@@ -360,16 +465,12 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                         tooltip: 'Clear search',
                         icon: const Icon(Icons.close_rounded, size: 18),
                         onPressed: () {
+                          _searchDebounce?.cancel();
                           _searchCtrl.clear();
                           _applyDepartmentFilter(_selectedDepartmentId);
                         },
                       )
-                    : IconButton(
-                        tooltip: 'Search',
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                        onPressed: () =>
-                            _applyDepartmentFilter(_selectedDepartmentId),
-                      ),
+                    : null,
               ),
             ),
           ),
@@ -673,9 +774,13 @@ class _DoctorCard extends StatelessWidget {
                     ),
                     icon: const Icon(
                       Icons.confirmation_number_outlined,
-                      size: 17,
+                      size: 16,
                     ),
-                    label: const Text('Get Ticket'),
+                    label: const Text(
+                      'Get Ticket',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -688,8 +793,12 @@ class _DoctorCard extends StatelessWidget {
                       minimumSize: const Size.fromHeight(46),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
-                    icon: const Icon(Icons.calendar_month_outlined, size: 17),
-                    label: const Text('Book Slot'),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                    label: const Text(
+                      'Book Slot',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],

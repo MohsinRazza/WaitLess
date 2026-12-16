@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/widgets/logout_dialog.dart';
 import '../../../../core/widgets/soft_card.dart';
 import '../../../../core/widgets/under_development_screen.dart';
 import '../../data/models/patient_user.dart';
@@ -50,7 +51,11 @@ class RolePlaceholderScreen extends StatelessWidget {
       icon: icon,
       heading: heading,
       message: message,
-      onLogout: state.logout,
+      onLogout: () async {
+        if (await showLogoutConfirmation(context)) {
+          await state.logout();
+        }
+      },
       extraContent: SoftCard(
         borderRadius: 20,
         padding: const EdgeInsets.all(18),

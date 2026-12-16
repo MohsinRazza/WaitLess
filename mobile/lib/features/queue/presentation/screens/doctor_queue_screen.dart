@@ -9,9 +9,14 @@ import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/queue_models.dart';
 
 class DoctorQueueScreen extends StatefulWidget {
-  const DoctorQueueScreen({super.key, required this.state});
+  const DoctorQueueScreen({
+    super.key,
+    required this.state,
+    this.onWaitingCountChanged,
+  });
 
   final WaitLessState state;
+  final ValueChanged<int>? onWaitingCountChanged;
 
   @override
   State<DoctorQueueScreen> createState() => _DoctorQueueScreenState();
@@ -25,6 +30,7 @@ class _DoctorQueueScreenState extends State<DoctorQueueScreen> {
   bool _busy = false;
   String? _error;
   Timer? _pollTimer;
+  Timer? _elapsedTicker;
 
   @override
   void initState() {
@@ -34,12 +40,27 @@ class _DoctorQueueScreenState extends State<DoctorQueueScreen> {
       const Duration(seconds: 5),
       (_) => _loadBoard(silent: true),
     );
+    _elapsedTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _board?.currentToken?.status == 'IN_SERVICE') {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _elapsedTicker?.cancel();
     super.dispose();
+  }
+
+  String _formatElapsed(DateTime? startedAt) {
+    if (startedAt == null) return '00:00';
+    final diff = DateTime.now().difference(startedAt);
+    final totalSecs = diff.isNegative ? 0 : diff.inSeconds;
+    final mins = (totalSecs ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSecs % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   Future<void> _loadBoard({bool silent = false}) async {
@@ -56,6 +77,7 @@ class _DoctorQueueScreenState extends State<DoctorQueueScreen> {
         _board = board;
         _error = null;
       });
+      widget.onWaitingCountChanged?.call(board.waitingCount);
     } catch (e) {
       if (!mounted) return;
       if (!silent) {
@@ -77,6 +99,7 @@ class _DoctorQueueScreenState extends State<DoctorQueueScreen> {
       final updated = await action();
       if (!mounted) return;
       setState(() => _board = updated);
+      widget.onWaitingCountChanged?.call(updated.waitingCount);
       if (successMessage != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(successMessage)),
@@ -375,7 +398,9 @@ class _DoctorQueueScreenState extends State<DoctorQueueScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  isInService ? 'IN CONSULTATION' : 'CALLED',
+                  isInService
+                      ? 'IN CONSULTATION • ${_formatElapsed(current.startedAt)}'
+                      : 'CALLED',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,

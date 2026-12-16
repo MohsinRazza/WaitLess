@@ -67,7 +67,11 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
   List<DateTime> get _quickDates {
     final now = DateTime.now();
     final base = DateTime(now.year, now.month, now.day);
-    return List.generate(7, (i) => base.add(Duration(days: i)));
+    final list = List.generate(7, (i) => base.add(Duration(days: i)));
+    if (!list.any((d) => _isSameDay(d, _selectedDate))) {
+      return [_selectedDate, ...list];
+    }
+    return list;
   }
 
   bool _isSameDay(DateTime a, DateTime b) =>
@@ -222,7 +226,6 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
 
           // Step 1: Choose Day
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
                 '1. Pick a Day',
@@ -232,6 +235,23 @@ class _BookAppointmentScreenState extends State<BookAppointmentScreen> {
                   color: AppColors.textPrimary,
                 ),
               ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySurface,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${_dateChipTitle(_selectedDate)}, ${_dayNumFmt.format(_selectedDate)}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const Spacer(),
               TextButton.icon(
                 onPressed: _pickCustomDate,
                 icon: const Icon(Icons.calendar_month_outlined, size: 18),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/utils/date_formatters.dart';
 import '../../../../core/widgets/soft_card.dart';
 import '../../data/models/appointment_models.dart';
 import 'book_appointment_screen.dart';
@@ -443,7 +444,7 @@ class _AppointmentCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                item.appointmentDate,
+                DateFormatters.friendlyIsoDate(item.appointmentDate),
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
