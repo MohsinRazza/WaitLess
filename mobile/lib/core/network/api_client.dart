@@ -62,6 +62,18 @@ class ApiClient {
             .timeout(const Duration(seconds: 10));
       });
 
+  Future<dynamic> patch(String path, {Map<String, dynamic>? body}) =>
+      _send('PATCH', path, () {
+        final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+        return _client
+            .patch(
+              uri,
+              headers: _headers,
+              body: body != null ? jsonEncode(body) : null,
+            )
+            .timeout(const Duration(seconds: 10));
+      });
+
   Future<dynamic> _send(
     String method,
     String path,

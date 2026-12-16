@@ -3,13 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../../app/state/waitless_state.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/widgets/soft_card.dart';
-import '../../../../core/widgets/under_development_screen.dart';
+import '../../../queue/data/models/queue_models.dart';
 import '../../data/models/directory_models.dart';
 
 class PatientHomeScreen extends StatefulWidget {
-  const PatientHomeScreen({super.key, required this.state});
+  const PatientHomeScreen({
+    super.key,
+    required this.state,
+    this.onTicketIssued,
+  });
 
   final WaitLessState state;
+  final VoidCallback? onTicketIssued;
 
   @override
   State<PatientHomeScreen> createState() => _PatientHomeScreenState();
@@ -112,88 +117,28 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   }
 
   void _openGetTicket(DirectoryDoctor doctor) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => UnderDevelopmentScreen(
-          title: 'Get Queue Ticket',
-          badgeLabel: 'UNDER DEVELOPMENT',
-          icon: Icons.confirmation_number_outlined,
-          heading: 'Queue Ticket Coming Soon',
-          message:
-              'You selected ${doctor.name} (${doctor.departmentLabel}). Taking a queue ticket and seeing your waiting time will be ready here soon.',
-          extraContent: SoftCard(
-            borderRadius: 20,
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  doctor.name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${doctor.departmentLabel} • ${doctor.specialization}',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Divider(height: 1, color: AppColors.border),
-                const SizedBox(height: 10),
-                if (doctor.hospitalName != null &&
-                    doctor.hospitalName!.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.local_hospital_outlined,
-                        size: 16,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          doctor.hospitalAddress != null &&
-                                  doctor.hospitalAddress!.isNotEmpty
-                              ? '${doctor.hospitalName} • ${doctor.hospitalAddress}'
-                              : doctor.hospitalName!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule_rounded,
-                      size: 16,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'About ${doctor.avgConsultMinutes.round()} min per patient',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => _ConfirmTicketSheet(
+        state: widget.state,
+        doctor: doctor,
+        onIssued: (ticket) {
+          Navigator.of(ctx).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Ticket ${ticket.tokenNumber} issued for ${ticket.doctorName}',
+              ),
+              backgroundColor: AppColors.success,
             ),
-          ),
-        ),
+          );
+          widget.onTicketIssued?.call();
+        },
       ),
     );
   }
@@ -683,6 +628,216 @@ class _DoctorCard extends StatelessWidget {
             icon: const Icon(Icons.confirmation_number_outlined, size: 18),
             label: Text(
               doctor.available ? 'Get Queue Ticket' : 'Currently Unavailable',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConfirmTicketSheet extends StatefulWidget {
+  const _ConfirmTicketSheet({
+    required this.state,
+    required this.doctor,
+    required this.onIssued,
+  });
+
+  final WaitLessState state;
+  final DirectoryDoctor doctor;
+  final ValueChanged<PatientTicket> onIssued;
+
+  @override
+  State<_ConfirmTicketSheet> createState() => _ConfirmTicketSheetState();
+}
+
+class _ConfirmTicketSheetState extends State<_ConfirmTicketSheet> {
+  QueuePreview? _preview;
+  bool _loadingPreview = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreview();
+  }
+
+  Future<void> _loadPreview() async {
+    setState(() {
+      _loadingPreview = true;
+      _error = null;
+    });
+    try {
+      final preview = await widget.state.queueRepository.getQueuePreview(
+        widget.doctor.id,
+      );
+      if (!mounted) return;
+      setState(() => _preview = preview);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loadingPreview = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final ticket = await widget.state.queueRepository.issueTicket(
+        widget.doctor.id,
+      );
+      if (!mounted) return;
+      widget.onIssued(ticket);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final doc = widget.doctor;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Confirm Queue Ticket',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${doc.name} • ${doc.departmentLabel}',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.accent,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (_loadingPreview)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_preview != null)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    _PreviewStat(
+                      label: 'Now Serving',
+                      value: _preview!.nowServing ?? 'None',
+                    ),
+                    _PreviewStat(
+                      label: 'Ahead of You',
+                      value: '${_preview!.waitingCount}',
+                    ),
+                    _PreviewStat(
+                      label: 'Est. Wait',
+                      value: _preview!.estimatedWaitMinutes == 0
+                          ? 'Right away'
+                          : '~${_preview!.estimatedWaitMinutes} min',
+                    ),
+                  ],
+                ),
+              ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.errorSurface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.onErrorContainer,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: (_loadingPreview || _submitting) ? null : _confirm,
+              icon: _submitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.confirmation_number_outlined),
+              label: Text(
+                _submitting ? 'Getting Ticket...' : 'Confirm & Get Ticket',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewStat extends StatelessWidget {
+  const _PreviewStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
             ),
           ),
         ],

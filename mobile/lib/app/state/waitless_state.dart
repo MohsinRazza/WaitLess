@@ -7,6 +7,7 @@ import '../../features/auth/data/models/patient_user.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/home/data/models/directory_models.dart';
 import '../../features/home/data/repositories/directory_repository.dart';
+import '../../features/queue/data/repositories/queue_repository.dart';
 
 class WaitLessState extends ChangeNotifier {
   WaitLessState({
@@ -14,17 +15,22 @@ class WaitLessState extends ChangeNotifier {
     ApiClient? apiClient,
     AuthRepository? authRepository,
     DirectoryRepository? directoryRepository,
+    QueueRepository? queueRepository,
   }) : _storage = storage ?? SessionStorage(),
        _apiClient = apiClient ?? ApiClient() {
     _authRepository = authRepository ?? AuthRepository(_apiClient);
     _directoryRepository =
         directoryRepository ?? DirectoryRepository(_apiClient);
+    _queueRepository = queueRepository ?? QueueRepository(_apiClient);
   }
 
   final SessionStorage _storage;
   final ApiClient _apiClient;
   late final AuthRepository _authRepository;
   late final DirectoryRepository _directoryRepository;
+  late final QueueRepository _queueRepository;
+
+  QueueRepository get queueRepository => _queueRepository;
 
   PatientUser? _user;
   bool _initialized = false;

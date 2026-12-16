@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/under_development_screen.dart';
 import '../../features/home/presentation/screens/patient_home_screen.dart';
 import '../../features/profile/presentation/screens/patient_account_screen.dart';
+import '../../features/queue/presentation/screens/my_ticket_screen.dart';
 import '../state/waitless_state.dart';
 
 class PatientShell extends StatefulWidget {
@@ -16,18 +16,30 @@ class PatientShell extends StatefulWidget {
 
 class _PatientShellState extends State<PatientShell> {
   int _index = 0;
+  final _ticketRefreshSignal = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _ticketRefreshSignal.dispose();
+    super.dispose();
+  }
+
+  void _openMyTicketAndRefresh() {
+    setState(() => _index = 1);
+    _ticketRefreshSignal.value++;
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      PatientHomeScreen(state: widget.state),
-      const UnderDevelopmentScreen(
-        title: 'My Ticket',
-        badgeLabel: 'UNDER DEVELOPMENT',
-        icon: Icons.confirmation_number_outlined,
-        heading: 'My Queue Ticket',
-        message:
-            'Your active queue ticket, live position, and waiting time will appear here once queue booking is ready.',
+      PatientHomeScreen(
+        state: widget.state,
+        onTicketIssued: _openMyTicketAndRefresh,
+      ),
+      MyTicketScreen(
+        state: widget.state,
+        refreshSignal: _ticketRefreshSignal,
+        onFindDoctor: () => setState(() => _index = 0),
       ),
       PatientAccountScreen(state: widget.state),
     ];
@@ -36,7 +48,12 @@ class _PatientShellState extends State<PatientShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          setState(() => _index = i);
+          if (i == 1) {
+            _ticketRefreshSignal.value++;
+          }
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.local_hospital_outlined),

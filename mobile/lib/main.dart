@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app/router/doctor_shell.dart';
 import 'app/router/patient_shell.dart';
 import 'app/state/waitless_state.dart';
 import 'app/theme/app_theme.dart';
@@ -42,6 +43,8 @@ class _WaitLessAppState extends State<WaitLessApp> {
           home = LoginScreen(state: _state);
         } else if (_state.user!.role == UserRole.patient) {
           home = PatientShell(state: _state);
+        } else if (_state.user!.role == UserRole.doctor) {
+          home = DoctorShell(state: _state);
         } else {
           home = RolePlaceholderScreen(state: _state);
         }
