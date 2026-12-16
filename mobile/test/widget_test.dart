@@ -6,17 +6,30 @@ import 'package:waitless/core/widgets/under_development_screen.dart';
 import 'package:waitless/main.dart';
 
 void main() {
-  testWidgets('WaitLessApp renders login screen and 3-role registration', (
+  testWidgets('WaitLessApp always opens on login screen with quick-fill buttons', (
     WidgetTester tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'waitless_auth_token': 'stale-token',
+      'waitless_user_json':
+          '{"id":"1","name":"Old","email":"old@example.com","phone":"123"}',
+    });
     await tester.pumpWidget(const WaitLessApp());
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome Back'), findsOneWidget);
     expect(find.text('Log In'), findsOneWidget);
+    expect(find.text('Test Credentials (Tap to Auto-Fill)'), findsOneWidget);
 
-    await tester.tap(find.text('New to WaitLess? Create an account'));
+    final doctorBtn = find.widgetWithText(OutlinedButton, 'Doctor');
+    await tester.ensureVisible(doctorBtn);
+    await tester.tap(doctorBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('doctor@waitless.com'), findsOneWidget);
+
+    final createBtn = find.text('New to WaitLess? Create an account');
+    await tester.ensureVisible(createBtn);
+    await tester.tap(createBtn);
     await tester.pumpAndSettle();
 
     expect(find.text('Patient'), findsOneWidget);

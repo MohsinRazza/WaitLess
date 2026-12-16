@@ -19,19 +19,45 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController(
-    text: AppConfig.useMockAuth ? 'ali.raza@example.com' : '',
-  );
-  final _phoneCtrl = TextEditingController(
-    text: AppConfig.useMockAuth ? '+92 300 1234567' : '',
-  );
-  final _passwordCtrl = TextEditingController(
-    text: AppConfig.useMockAuth ? 'password123' : '',
-  );
+  final _emailCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
   final _dobCtrl = TextEditingController();
   final _specializationCtrl = TextEditingController();
   final _hospitalNameCtrl = TextEditingController();
   final _hospitalAddressCtrl = TextEditingController();
+
+  static const _testAccounts = [
+    (
+      role: UserRole.patient,
+      shortLabel: 'Patient',
+      email: 'patient@waitless.com',
+      password: 'password123',
+      icon: Icons.person_outline_rounded,
+    ),
+    (
+      role: UserRole.doctor,
+      shortLabel: 'Doctor',
+      email: 'doctor@waitless.com',
+      password: 'password123',
+      icon: Icons.medical_services_outlined,
+    ),
+    (
+      role: UserRole.admin,
+      shortLabel: 'Admin',
+      email: 'admin@waitless.com',
+      password: 'password123',
+      icon: Icons.admin_panel_settings_outlined,
+    ),
+  ];
+
+  void _fillTestCredentials(String email, String password) {
+    setState(() {
+      _isRegister = false;
+      _emailCtrl.text = email;
+      _passwordCtrl.text = password;
+    });
+  }
 
   bool _isRegister = false;
   bool _obscurePassword = true;
@@ -531,11 +557,120 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
+                  if (!_isRegister) ...[
+                    const SizedBox(height: 8),
+                    _buildTestCredentialsCard(),
+                  ],
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTestCredentialsCard() {
+    return SoftCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.science_outlined,
+                size: 18,
+                color: AppColors.accent,
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Test Credentials (Tap to Auto-Fill)',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: _testAccounts.map((acc) {
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: acc.role == UserRole.admin ? 0 : 8,
+                  ),
+                  child: OutlinedButton(
+                    onPressed: () =>
+                        _fillTestCredentials(acc.email, acc.password),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.background,
+                      foregroundColor: AppColors.primary,
+                      minimumSize: const Size.fromHeight(42),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(acc.icon, size: 16),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            acc.shortLabel,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: 10),
+          ..._testAccounts.map(
+            (acc) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      acc.shortLabel,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${acc.email}  /  ${acc.password}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

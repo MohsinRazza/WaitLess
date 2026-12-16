@@ -30,27 +30,10 @@ class WaitLessState extends ChangeNotifier {
   bool get isLoading => _loading;
 
   Future<void> init() async {
-    final savedToken = await _storage.getToken();
-    final savedUser = await _storage.getUser();
-    if (savedToken != null && savedToken.isNotEmpty) {
-      _apiClient.setAuthToken(savedToken);
-      if (!AppConfig.useMockAuth) {
-        try {
-          final freshUser = await _authRepository.getCurrentUser();
-          _user = freshUser;
-          await _storage.saveSession(savedToken, freshUser.toJson());
-        } on ApiException catch (e) {
-          if (e.statusCode == 401 || e.statusCode == 403) {
-            _apiClient.setAuthToken(null);
-            await _storage.clear();
-          } else if (savedUser != null) {
-            _user = PatientUser.fromJson(savedUser);
-          }
-        }
-      } else if (savedUser != null) {
-        _user = PatientUser.fromJson(savedUser);
-      }
-    }
+    // Always start on the login screen when the app launches.
+    _user = null;
+    _apiClient.setAuthToken(null);
+    await _storage.clear();
     _initialized = true;
     notifyListeners();
   }
@@ -78,14 +61,29 @@ class WaitLessState extends ChangeNotifier {
       }
 
       await Future.delayed(const Duration(milliseconds: 400));
-      final isEmail = identifier.contains('@');
+      final normalized = identifier.trim().toLowerCase();
+      final isEmail = normalized.contains('@');
+      final role = normalized.startsWith('admin')
+          ? UserRole.admin
+          : normalized.startsWith('doctor')
+              ? UserRole.doctor
+              : UserRole.patient;
       final user = PatientUser(
-        id: 'pat-001',
-        name: 'Ali Raza',
-        email: isEmail ? identifier.trim() : 'ali.raza@example.com',
-        phone: isEmail ? '+92 300 1234567' : identifier.trim(),
-        role: UserRole.patient,
-        dateOfBirth: '1998-05-14',
+        id: '${role.apiValue.toLowerCase()}-001',
+        name: switch (role) {
+          UserRole.admin => 'Hospital Admin',
+          UserRole.doctor => 'Dr. Usman Tariq',
+          UserRole.patient => 'Ali Raza',
+        },
+        email: isEmail ? normalized : '${role.apiValue.toLowerCase()}@waitless.com',
+        phone: isEmail ? '+923003333333' : identifier.trim(),
+        role: role,
+        dateOfBirth: role == UserRole.patient ? '1998-05-14' : null,
+        specialization: role == UserRole.doctor ? 'Cardiology' : null,
+        solo: role == UserRole.doctor ? false : null,
+        hospitalName: role == UserRole.patient
+            ? null
+            : 'Aziz Bhatti Shaheed Hospital',
       );
       _user = user;
       await _storage.saveSession('demo-jwt-token', user.toJson());
