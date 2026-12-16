@@ -25,8 +25,12 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(name = "waitless.seed.enabled", havingValue = "true", matchIfMissing = true)
 public class DevDataSeeder implements ApplicationRunner {
 
-    private static final String DEFAULT_HOSPITAL_NAME = "Aziz Bhatti Shaheed Hospital";
-    private static final String DEFAULT_HOSPITAL_ADDRESS = "Bhimber Road, Gujrat";
+    private static final String HOSPITAL_1_NAME = "Aziz Bhatti Shaheed Hospital";
+    private static final String HOSPITAL_1_ADDRESS = "Bhimber Road, Gujrat";
+
+    private static final String HOSPITAL_2_NAME = "District Headquarter Hospital";
+    private static final String HOSPITAL_2_ADDRESS = "Circular Road, Gujrat";
+
     private static final String DEFAULT_PASSWORD = "password123";
 
     private static final String ADMIN_EMAIL = "admin@waitless.com";
@@ -44,44 +48,62 @@ public class DevDataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        UUID hospitalId = seedAdminAndHospital();
-        seedDoctor(hospitalId);
+        UUID hospital1Id = seedPrimaryAdminAndHospital();
+        UUID hospital2Id = ensureHospital(HOSPITAL_2_NAME, HOSPITAL_2_ADDRESS);
+
+        // Primary test doctor & patient
+        seedDoctor("Dr. Usman Tariq", DOCTOR_EMAIL, DOCTOR_PHONE, "Heart Specialist", hospital1Id);
         seedPatient();
+
+        // Additional sample doctors across hospitals + solo clinic for directory browsing
+        seedDoctor("Dr. Ayesha Siddiqui", "ayesha.doctor@waitless.com", "+923002222223", "Children Specialist", hospital1Id);
+        seedDoctor("Dr. Kamran Ahmed", "kamran.doctor@waitless.com", "+923002222224", "General Doctor", hospital1Id);
+        seedDoctor("Dr. Bilal Mahmood", "bilal.doctor@waitless.com", "+923002222225", "Bone & Joint", hospital2Id);
+        seedDoctor("Dr. Hina Malik", "hina.doctor@waitless.com", "+923002222226", "Heart Specialist", hospital2Id);
+        seedDoctor("Dr. Sana Nawaz", "sana.doctor@waitless.com", "+923002222227", "Skin Specialist", null);
     }
 
-    private UUID seedAdminAndHospital() {
+    private UUID seedPrimaryAdminAndHospital() {
         if (!userExists(ADMIN_EMAIL, ADMIN_PHONE)) {
             var response = authenticationService.registerAdmin(new AdminRegisterRequest(
                     "Hospital Admin",
                     ADMIN_EMAIL,
                     ADMIN_PHONE,
                     DEFAULT_PASSWORD,
-                    DEFAULT_HOSPITAL_NAME,
-                    DEFAULT_HOSPITAL_ADDRESS
+                    HOSPITAL_1_NAME,
+                    HOSPITAL_1_ADDRESS
             ));
             log.info("Seeded default ADMIN test account ({})", ADMIN_EMAIL);
             return response.user().hospitalId();
         }
-        return hospitalRepository.findByNameContainingIgnoreCaseOrderByNameAsc(DEFAULT_HOSPITAL_NAME)
-                .stream()
-                .findFirst()
-                .map(Hospital::getId)
-                .orElse(null);
+        return ensureHospital(HOSPITAL_1_NAME, HOSPITAL_1_ADDRESS);
     }
 
-    private void seedDoctor(UUID hospitalId) {
-        if (!userExists(DOCTOR_EMAIL, DOCTOR_PHONE)) {
+    private UUID ensureHospital(String name, String address) {
+        return hospitalRepository.findByNameContainingIgnoreCaseOrderByNameAsc(name)
+                .stream()
+                .filter(h -> h.getName().equalsIgnoreCase(name))
+                .findFirst()
+                .map(Hospital::getId)
+                .orElseGet(() -> hospitalRepository.save(Hospital.builder()
+                        .name(name)
+                        .address(address)
+                        .build()).getId());
+    }
+
+    private void seedDoctor(String name, String email, String phone, String specialization, UUID hospitalId) {
+        if (!userExists(email, phone)) {
             boolean solo = hospitalId == null;
             authenticationService.registerDoctor(new DoctorRegisterRequest(
-                    "Dr. Usman Tariq",
-                    DOCTOR_EMAIL,
-                    DOCTOR_PHONE,
+                    name,
+                    email,
+                    phone,
                     DEFAULT_PASSWORD,
-                    "Cardiology",
+                    specialization,
                     solo,
                     hospitalId
             ));
-            log.info("Seeded default DOCTOR test account ({})", DOCTOR_EMAIL);
+            log.info("Seeded DOCTOR account ({}, solo={})", email, solo);
         }
     }
 

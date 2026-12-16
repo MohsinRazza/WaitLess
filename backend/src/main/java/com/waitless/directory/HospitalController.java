@@ -4,9 +4,13 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.waitless.directory.DirectoryDtos.DoctorDto;
+import com.waitless.directory.DirectoryDtos.HospitalDto;
 
 import lombok.RequiredArgsConstructor;
 
@@ -15,19 +19,19 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class HospitalController {
 
-    private final HospitalRepository hospitalRepository;
-
-    public record HospitalDto(UUID id, String name, String address) {
-        public static HospitalDto from(Hospital h) {
-            return new HospitalDto(h.getId(), h.getName(), h.getAddress());
-        }
-    }
+    private final DirectoryService directoryService;
 
     @GetMapping
     public List<HospitalDto> listHospitals(@RequestParam(name = "q", required = false) String query) {
-        List<Hospital> list = (query == null || query.isBlank())
-                ? hospitalRepository.findAllByOrderByNameAsc()
-                : hospitalRepository.findByNameContainingIgnoreCaseOrderByNameAsc(query.trim());
-        return list.stream().map(HospitalDto::from).toList();
+        return directoryService.listHospitals(query);
+    }
+
+    @GetMapping("/{hospitalId}/doctors")
+    public List<DoctorDto> listHospitalDoctors(
+            @PathVariable UUID hospitalId,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "availableOnly", defaultValue = "false") boolean availableOnly
+    ) {
+        return directoryService.listDoctors(hospitalId, null, query, availableOnly);
     }
 }

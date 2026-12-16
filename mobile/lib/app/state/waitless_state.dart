@@ -5,20 +5,26 @@ import '../../core/network/api_client.dart';
 import '../../core/storage/session_storage.dart';
 import '../../features/auth/data/models/patient_user.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
+import '../../features/home/data/models/directory_models.dart';
+import '../../features/home/data/repositories/directory_repository.dart';
 
 class WaitLessState extends ChangeNotifier {
   WaitLessState({
     SessionStorage? storage,
     ApiClient? apiClient,
     AuthRepository? authRepository,
+    DirectoryRepository? directoryRepository,
   }) : _storage = storage ?? SessionStorage(),
        _apiClient = apiClient ?? ApiClient() {
     _authRepository = authRepository ?? AuthRepository(_apiClient);
+    _directoryRepository =
+        directoryRepository ?? DirectoryRepository(_apiClient);
   }
 
   final SessionStorage _storage;
   final ApiClient _apiClient;
   late final AuthRepository _authRepository;
+  late final DirectoryRepository _directoryRepository;
 
   PatientUser? _user;
   bool _initialized = false;
@@ -43,6 +49,30 @@ class WaitLessState extends ChangeNotifier {
       return const [];
     }
     return _authRepository.fetchHospitals(query: query);
+  }
+
+  Future<List<DirectoryHospital>> fetchDirectoryHospitals({
+    String? query,
+  }) async {
+    if (AppConfig.useMockAuth) {
+      return const [];
+    }
+    return _directoryRepository.fetchHospitals(query: query);
+  }
+
+  Future<List<DirectoryDoctor>> fetchDirectoryDoctors({
+    String? hospitalId,
+    bool? solo,
+    String? query,
+  }) async {
+    if (AppConfig.useMockAuth) {
+      return const [];
+    }
+    return _directoryRepository.fetchDoctors(
+      hospitalId: hospitalId,
+      solo: solo,
+      query: query,
+    );
   }
 
   Future<void> login(String identifier, String password) async {

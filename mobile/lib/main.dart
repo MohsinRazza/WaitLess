@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'app/router/patient_shell.dart';
 import 'app/state/waitless_state.dart';
 import 'app/theme/app_theme.dart';
 import 'core/config/app_config.dart';
+import 'features/auth/data/models/patient_user.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/screens/role_placeholder_screen.dart';
 import 'features/auth/presentation/screens/splash_screen.dart';
@@ -38,6 +40,8 @@ class _WaitLessAppState extends State<WaitLessApp> {
           home = const SplashScreen();
         } else if (!_state.isAuthenticated) {
           home = LoginScreen(state: _state);
+        } else if (_state.user!.role == UserRole.patient) {
+          home = PatientShell(state: _state);
         } else {
           home = RolePlaceholderScreen(state: _state);
         }
